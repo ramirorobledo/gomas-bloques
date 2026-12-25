@@ -13,30 +13,19 @@ test('la misma semilla da las mismas piezas y cada bolsa trae las siete', () => 
   assert.deepEqual(seq(a).sort(), [...TYPES].sort());
 });
 
-test('cuatro líneas envían 4 y la siguiente cuádruple envía bono', () => {
-  const ev = [];
-  const g = new Game({ seed: 1, onEvent: (t, d) => t === 'clear' && ev.push(d) });
-  for (let k = 0; k < 2; k++) {
+test('cada línea limpiada le manda una al rival, sin anularse con las que vienen', () => {
+  for (let n = 1; n <= 4; n++) {
+    let d;
+    const g = new Game({ onEvent: (t, e) => { if (t === 'clear') d = e; } });
+    g.addGarbage(2);
     put(g, H - 5, 'G.........');
-    for (let y = H - 4; y < H; y++) put(g, y, 'GGGGGGGGG.');
+    for (let y = H - n; y < H; y++) put(g, y, 'GGGGGGGGG.');
     cur(g, 'I', 1, 7, 5);
     g.hardDrop();
+    assert.equal(d.send, n);
+    assert.equal(g.pending, 0);
+    assert.equal(g.grid[H - 1].filter(Boolean).length, W - 1);
   }
-  assert.equal(ev[0].send, 4);
-  assert.equal(ev[1].send, 5);
-  assert.equal(g.lines, 8);
-});
-
-test('limpiar anula la basura que viene en camino', () => {
-  let d;
-  const g = new Game({ onEvent: (t, e) => { if (t === 'clear') d = e; } });
-  g.addGarbage(3);
-  put(g, H - 5, 'G.........');
-  for (let y = H - 4; y < H; y++) put(g, y, 'GGGGGGGGG.');
-  cur(g, 'I', 1, 7, 5);
-  g.hardDrop();
-  assert.equal(d.send, 1);
-  assert.equal(g.pending, 0);
 });
 
 test('la basura sube con un hueco por fila', () => {
@@ -60,7 +49,7 @@ test('giro en T doble', () => {
   g.hardDrop();
   assert.equal(d.spin, 'full');
   assert.equal(d.rows.length, 2);
-  assert.equal(d.attack, 4);
+  assert.equal(d.send, 2);
 });
 
 test('girar pegado a la pared acomoda la pieza', () => {

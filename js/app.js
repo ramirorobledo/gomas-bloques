@@ -460,6 +460,7 @@ function render(now) {
 let nextTmp;
 const setText = (id, v) => { v = String(v); if ($(id).textContent !== v) $(id).textContent = v; };
 
+let lastPose = '';
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -469,9 +470,12 @@ function frame(now) {
   if (screen !== 'game' || !game) return;
   if (running && !game.over) {
     game.update(dt);
-    dirty = true;
     if (mode === 'versus') sendState();
   }
+  // Solo se redibuja si algo cambió: en celulares modestos responde mejor
+  const { t, r, x, y } = game.cur;
+  const pose = `${t}${r},${x},${y},${game.pending},${game.level},${game.over}`;
+  if (pose !== lastPose) { lastPose = pose; dirty = true; }
   if (dirty || fx.length) { dirty = false; render(now); }
   for (const r of Object.values(boards)) if (r.dirty) {
     r.dirty = false;
@@ -542,10 +546,10 @@ well.addEventListener('pointerdown', (e) => {
 well.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id || !active()) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  const stepX = Math.max(18, cell * 0.95);
+  const stepX = Math.max(13, cell * 0.68);
   if (!drag.axis) {
-    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) drag.axis = 'x';
-    else if (Math.abs(dy) > 16) drag.axis = 'y';
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.axis = 'x';
+    else if (Math.abs(dy) > 12) drag.axis = 'y';
     else return;
   }
   if (drag.axis === 'x') {
@@ -555,8 +559,8 @@ well.addEventListener('pointermove', (e) => {
     // Un arrastre puede doblar hacia abajo sin levantar el dedo
     else if (dy > cell * 2) { drag.axis = 'y'; drag.y = e.clientY; }
   } else {
-    const n = Math.trunc(dy / Math.max(16, cell * 0.8));
-    if (n > 0 && !drag.noDown && e.timeStamp - drag.at > 160) {
+    const n = Math.trunc(dy / Math.max(12, cell * 0.6));
+    if (n > 0 && !drag.noDown && e.timeStamp - drag.at > 110) {
       for (let i = 0; i < n; i++) game.softStep();
       drag.y = e.clientY;
       dirty = true;

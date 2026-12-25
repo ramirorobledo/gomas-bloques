@@ -49,11 +49,10 @@ const KICKS_I = {
 
 const LOCK_DELAY = 500;
 const MAX_RESETS = 15;
-const DAS = 165;              // espera antes de repetir al dejar presionado
-const ARR = 38;               // velocidad de repetición
-const SOFT_MS = 40;
+const DAS = 135;              // espera antes de repetir al dejar presionado
+const ARR = 20;               // velocidad de repetición
+const SOFT_MS = 22;
 const MAX_GARBAGE_PER_LOCK = 8;
-const COMBO_ATTACK = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5];
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -249,8 +248,8 @@ export class Game {
       this.combo = -1;
       if (spin) this.score += (spin === 'full' ? 400 : 100) * this.level;
       this.emit('lock', { cells });
-      if (!this.takeGarbage()) return this.end();
     }
+    if (!this.takeGarbage()) return this.end();
     this.canHold = true;
     this.spawn();
     this.emit('board');
@@ -273,24 +272,11 @@ export class Game {
     if (perfect) pts += 2000;
     this.score += Math.round(pts * this.level);
 
-    let attack = spin === 'full' ? n * 2 : [0, 0, 1, 2, 4][n];
-    if (chained) attack++;
-    attack += COMBO_ATTACK[Math.min(this.combo, COMBO_ATTACK.length - 1)];
-    if (perfect) attack += 6;
-
     this.lines += n;
     if (!this.msPerLevel) this.level = Math.min(this.maxLevel, 1 + Math.floor(this.lines / 10));
 
-    // Primero se anula lo que venía en camino; lo que sobra se envía.
-    let send = attack;
-    while (send > 0 && this.garbage.length) {
-      const g = this.garbage[0];
-      const c = Math.min(send, g.n);
-      g.n -= c;
-      send -= c;
-      if (!g.n) this.garbage.shift();
-    }
-    this.emit('clear', { rows, spin, chained, combo: this.combo, perfect, attack, send });
+    // Cada línea que limpias le sube una línea al rival.
+    this.emit('clear', { rows, spin, chained, combo: this.combo, perfect, send: n });
   }
 
   get pending() {

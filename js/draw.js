@@ -64,13 +64,18 @@ export function fit(cv, w, h) {
   return cv.getContext('2d');
 }
 
-export function drawWell(c, s) {
+let wellCv;
+function drawWell(out, s) {
+  if (wellCv?.width === W * s) return out.drawImage(wellCv, 0, 0);
+  wellCv = document.createElement('canvas');
+  const c = fit(wellCv, W * s, 20 * s);
   c.fillStyle = '#0a1233';
   c.fillRect(0, 0, W * s, 20 * s);
   c.fillStyle = '#141f4c';
   for (let y = 0; y < 20; y++) for (let x = 0; x < W; x++) {
     c.fillRect(x * s + 1, y * s + 1, s - 2, s - 2);
   }
+  out.drawImage(wellCv, 0, 0);
 }
 
 export function drawGame(c, g, s, fx, now) {

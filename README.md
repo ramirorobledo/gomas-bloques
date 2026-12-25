@@ -8,7 +8,7 @@ Juego de bloques para celular y tableta, solo o contra hasta tres personas más.
 2. Los demás abren la liga. Funciona igual en iPhone, iPad y Android.
 3. Quien creó la sala toca **Empezar** y debe dejar la página abierta: su celular es el centro de la partida.
 
-Limpiar dos o más líneas de un golpe le manda filas grises a un rival. Gana quien queda al final.
+Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
 
 ## Cómo está hecho
 
