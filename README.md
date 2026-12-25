@@ -20,3 +20,5 @@ Página estática, sin instalación ni compilación. Los celulares se conectan d
 - `js/draw.js`, `js/sound.js`: dibujo y sonido
 
 Pruebas de las reglas: `npm test`.
+
+Al publicar un cambio, sube el número de versión en `version.json`, `index.html` y los `?v=` de `js/`; así los celulares se actualizan solos.

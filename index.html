@@ -11,10 +11,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="Bloques">
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
+<script>
+// Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
+window.VERSION = '3';
+fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
+  const u = new URL(location.href);
+  if (v === VERSION || u.searchParams.get('v') === v) return;
+  u.searchParams.set('v', v);
+  location.replace(u);
+}).catch(() => {});
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -32,6 +42,7 @@
     <button id="solo" class="btn">Jugar solo</button>
   </div>
   <p id="best" class="note"></p>
+  <p id="version" class="note"></p>
 </main>
 
 <main id="lobby" class="screen" hidden>
@@ -90,6 +101,6 @@
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

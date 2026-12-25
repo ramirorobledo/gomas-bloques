@@ -45,6 +45,7 @@ input::placeholder { color: #8f9cd6; }
 .join input { text-transform: uppercase; }
 .join input::placeholder { text-transform: none; }
 .note { text-align: center; color: var(--suave); }
+#version { font-size: .8rem; }
 #best:empty { display: none; }
 #lobby { gap: 1rem; }
 #players { grid-template-columns: 1fr 1fr; }

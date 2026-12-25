@@ -1,6 +1,7 @@
 // node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Game, H, W, TYPES } from '../js/engine.js';
 
 const put = (g, y, row) => { g.grid[y] = [...row].map((c) => (c === '.' ? '' : c)); };
@@ -91,4 +92,19 @@ test('partidas al azar nunca corrompen el tablero', () => {
       if (!g.over) assert.ok(g.fits(g.cur));
     }
   }
+});
+
+test('bajar con la pieza ya apoyada la fija de inmediato', () => {
+  const g = new Game();
+  cur(g, 'O', 0, 3, H - 2);
+  g.setSoft(true);
+  assert.equal(g.grid[H - 1][4], 'O');
+});
+
+test('la versión coincide en todos los archivos', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const { v } = JSON.parse(read('version.json'));
+  const all = ['index.html', 'js/app.js', 'js/draw.js'].map(read).join('\n');
+  assert.ok(all.includes(`VERSION = '${v}'`));
+  assert.deepEqual([...new Set([...all.matchAll(/\?v=(\d+)/g)].map((m) => m[1]))], [v]);
 });

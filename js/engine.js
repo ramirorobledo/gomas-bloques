@@ -49,9 +49,10 @@ const KICKS_I = {
 
 const LOCK_DELAY = 500;
 const MAX_RESETS = 15;
-const DAS = 135;              // espera antes de repetir al dejar presionado
-const ARR = 20;               // velocidad de repetición
-const SOFT_MS = 22;
+const DAS = 110;              // espera antes de repetir al dejar presionado
+const ARR = 12;               // velocidad de repetición
+const SOFT_MS = 12;
+const SOFT_LOCK = 140;        // al bajar a propósito, la pieza se fija casi al tocar fondo
 const MAX_GARBAGE_PER_LOCK = 8;
 
 export function rng(seed) {
@@ -187,8 +188,11 @@ export class Game {
   }
 
   setSoft(on) {
-    if (on && !this.soft) this.fallTimer = SOFT_MS;
+    const pressed = on && !this.soft;
     this.soft = on;
+    if (!pressed || this.over) return;
+    if (this.grounded()) this.lock();
+    else this.fallTimer = SOFT_MS;
   }
 
   softStep() {
@@ -337,7 +341,7 @@ export class Game {
     if (this.grounded()) {
       this.fallTimer = 0;
       this.lockTimer += dt;
-      if (this.lockTimer >= LOCK_DELAY) this.lock();
+      if (this.lockTimer >= (this.soft ? SOFT_LOCK : LOCK_DELAY)) this.lock();
       return;
     }
     this.fallTimer += dt;

@@ -1,7 +1,7 @@
-import { Game, HIDDEN, W } from './engine.js';
-import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js';
-import * as draw from './draw.js';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js';
+import { Game, HIDDEN, W } from './engine.js?v=3';
+import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=3';
+import * as draw from './draw.js?v=3';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -53,6 +53,7 @@ async function keepAwake() {
 
 function renderHome() {
   draw.drawTitle($('title'), Math.min(innerWidth - 48, 368));
+  renderVersion();
   const best = +load('bloques.record');
   $('best').textContent = best ? `Tu récord jugando solo: ${best.toLocaleString('es-MX')}` : '';
 }
@@ -85,6 +86,7 @@ function setUrl(code) {
 
 function invitation() {
   const u = new URL(location.href);
+  u.searchParams.delete('v');
   u.searchParams.set('sala', room.code);
   return u.href;
 }
@@ -405,7 +407,8 @@ function sendState(force) {
 
 function layout() {
   if (screen !== 'game') return;
-  const dpr = window.devicePixelRatio || 1;
+  // Más de 2 píxeles por punto no se nota y sí hace trabajar de más al celular
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
   const well = $('well').getBoundingClientRect();
   const px = Math.max(8, Math.floor(Math.min((well.width - 18) / W, (well.height - 6) / 20) * dpr));
   cell = px / dpr;
@@ -461,10 +464,18 @@ let nextTmp;
 const setText = (id, v) => { v = String(v); if ($(id).textContent !== v) $(id).textContent = v; };
 
 let lastPose = '';
+// Medición sencilla para saber si un celular va lento: se ve en la pantalla de inicio
+const stats = { frames: 0, ms: 0, taps: 0, delay: 0 };
+let pressAt = 0;
+function renderVersion() {
+  const speed = stats.ms > 3000 && stats.taps ? ` · ${Math.round((stats.frames * 1000) / stats.ms)} cuadros/s · respuesta ${Math.round(stats.delay / stats.taps)} ms` : '';
+  $('version').textContent = `Versión ${window.VERSION}${speed}`;
+}
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   // En versus el tiempo no se detiene al cambiar de app; jugando solo, sí.
+  const gap = now - last;
   const dt = Math.min(Math.max(0, now - last), mode === 'versus' ? 15000 : 60);
   last = now;
   if (screen !== 'game' || !game) return;
@@ -477,6 +488,8 @@ function frame(now) {
   const pose = `${t}${r},${x},${y},${game.pending},${game.level},${game.over}`;
   if (pose !== lastPose) { lastPose = pose; dirty = true; }
   if (dirty || fx.length) { dirty = false; render(now); }
+  if (running && gap < 1000) { stats.frames++; stats.ms += gap; }
+  if (pressAt) { stats.taps++; stats.delay += performance.now() - pressAt; pressAt = 0; }
   for (const r of Object.values(boards)) if (r.dirty) {
     r.dirty = false;
     draw.drawMini(r.cv.getContext('2d'), r.b, miniCell, r.dead);
@@ -525,6 +538,7 @@ for (const b of document.querySelectorAll('.pad button')) {
     e.preventDefault();
     try { b.setPointerCapture(e.pointerId); } catch { /* nada */ }
     b.classList.add('on');
+    if (active()) pressAt = e.timeStamp;
     press(k);
   });
   const up = () => { if (b.classList.contains('on')) { b.classList.remove('on'); release(k); } };
@@ -544,9 +558,9 @@ well.addEventListener('pointerdown', (e) => {
   drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: e.timeStamp, axis: '', noDown: false };
 });
 well.addEventListener('pointermove', (e) => {
-  if (!drag || e.pointerId !== drag.id || !active()) return;
+  if (!drag || drag.done || e.pointerId !== drag.id || !active()) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  const stepX = Math.max(13, cell * 0.68);
+  const stepX = Math.max(12, cell * 0.6);
   if (!drag.axis) {
     if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.axis = 'x';
     else if (Math.abs(dy) > 12) drag.axis = 'y';
@@ -559,6 +573,13 @@ well.addEventListener('pointermove', (e) => {
     // Un arrastre puede doblar hacia abajo sin levantar el dedo
     else if (dy > cell * 2) { drag.axis = 'y'; drag.y = e.clientY; }
   } else {
+    // Un tirón rápido hacia abajo suelta la pieza sin esperar a que levantes el dedo
+    const fall = e.clientY - drag.y0;
+    if (!drag.bent && !drag.noDown && fall > 55 && e.timeStamp - drag.at < 170) {
+      drag.done = true;
+      game.hardDrop();
+      return;
+    }
     const n = Math.trunc(dy / Math.max(12, cell * 0.6));
     if (n > 0 && !drag.noDown && e.timeStamp - drag.at > 110) {
       for (let i = 0; i < n; i++) game.softStep();
@@ -572,7 +593,7 @@ const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag;
   drag = null;
-  if (e.type === 'pointercancel' || !active()) return;
+  if (d.done || e.type === 'pointercancel' || !active()) return;
   const dx = e.clientX - d.x0, dy = e.clientY - d.y0, ms = e.timeStamp - d.at;
   if (!d.axis) { if (ms < 350) game.rotate(1); return; }
   if (d.axis === 'y' && !d.bent && !d.noDown && ms < 320 && Math.abs(dy) > 45 && Math.abs(dy) > Math.abs(dx) * 1.5) {
