@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N, moveLimit } from './blast-engine.js?v=4';
-import { drawTile, fit, COLORS } from './draw.js?v=4';
-import { play, buzz, unlock } from './sound.js?v=4';
+import { BlastGame, N } from './blast-engine.js?v=5';
+import { drawTile, fit, COLORS } from './draw.js?v=5';
+import { play, buzz, unlock } from './sound.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -10,53 +10,47 @@ const slots = [...document.querySelectorAll('.slot')];
 let g = null;            // BlastGame
 let opts = {};
 let playing = false;
-let endAt = 0, left = 0; // reloj (solo contra amigos)
-let goAt = 0, moveAt = 0; // aguante: inicio de la partida y límite de la jugada
 let px = 40, cell = 40, dpr = 1, tray = 12;
 let drag = null;
 let fx = [];
 let dirty = true;
 let shown = 0;
+let unanswered = 0;
 
 export function start(o) {
   opts = o;
   g = new BlastGame({ seed: o.seed });
   playing = false;
-  endAt = 0;
-  left = o.seconds || (o.endure ? moveLimit(0) : 0);
   fx = [];
+  unanswered = 0;
   shown = 0;
   cancelDrag();
-  renderClock();
   $('bToast').classList.remove('on');
   dirty = true;
 }
-export function go() {
-  playing = true;
-  goAt = Date.now();
-  if (opts.seconds) endAt = goAt + opts.seconds * 1000;
-  resetMove();
-}
-function resetMove() {
-  if (opts.endure) moveAt = Date.now() + moveLimit((Date.now() - goAt) / 1000) * 1000;
-}
-
-function dropStone() {
-  if (!g.stone()) return;
+export function go() { playing = true; }
+// Piedras que manda un rival: caen al momento, juegues o no. Si no has colocado
+// nada desde la vez pasada se duplican, para que no convenga quedarse quieto.
+export function stones(n) {
+  if (!g || g.over || !playing) return;
+  n *= 2 ** Math.min(6, unanswered++);
+  for (let i = 0; i < n && !g.over; i++) {
+    const at = g.stone();
+    if (at) fx.push({ x: at[0], y: at[1], land: true, at: performance.now(), ms: 420 });
+  }
   play('garbage');
   buzz(40);
+  toast(n === 1 ? 'Te cayó una piedra' : `Te cayeron ${n} piedras`);
   if (drag?.at && !g.fits(drag.p, drag.at.x, drag.at.y)) drag.at = null;
   dirty = true;
-  resetMove();
-  opts.onPlace?.();
-  if (g.over) finish('full');
+  opts.onPlace?.(0);
+  if (g.over) finish();
 }
 
 export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
 export function halt() { playing = false; cancelDrag(); dirty = true; }
 export const game = () => g;
-export const timeLeft = () => left;
 
 export function toast(text) {
   const t = $('bToast');
@@ -84,18 +78,6 @@ export function layout() {
   dirty = true;
 }
 
-function renderClock() {
-  const c = $('bClock');
-  c.hidden = !opts.seconds && !opts.endure;
-  const s = Math.max(0, Math.ceil(left));
-  const text = opts.endure ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  if (c.textContent !== text) {
-    if (playing && !opts.endure && s <= 5 && s > 0) play('tick');
-    c.textContent = text;
-  }
-  c.classList.toggle('soon', s <= (opts.endure ? 3 : 15));
-}
-
 function render(now) {
   const c = board.getContext('2d');
   c.fillStyle = '#0a1233';
@@ -120,12 +102,18 @@ function render(now) {
   for (const f of fx) {
     const k = Math.min(1, Math.max(0, (now - f.at) / f.ms));
     if (k >= 1) continue;
+    if (f.land) {
+      c.globalAlpha = 1 - k;
+      c.fillStyle = '#ff8f7f';
+      c.fillRect(f.x * px, f.y * px, px, px);
+      continue;
+    }
     const s = Math.max(1, Math.round(px * (1 - k * k)));
     c.globalAlpha = 1 - k * 0.6;
     c.drawImage(f.img, 0, 0, px, px, f.x * px + (px - s) / 2, f.y * px + (px - s) / 2, s, s);
   }
   c.globalAlpha = 1;
-  if (g.over || (opts.seconds && left <= 0)) { c.fillStyle = 'rgba(10,18,51,.5)'; c.fillRect(0, 0, px * N, px * N); }
+  if (g.over) { c.fillStyle = 'rgba(10,18,51,.5)'; c.fillRect(0, 0, px * N, px * N); }
 
   slots.forEach((el, i) => {
     const cv = el.firstElementChild, tc = cv.getContext('2d'), p = g.tray[i];
@@ -140,16 +128,6 @@ function render(now) {
 
 export function frame(now) {
   if (!g) return;
-  if (playing && endAt) {
-    left = (endAt - Date.now()) / 1000;
-    renderClock();
-    if (left <= 0) finish('time');
-  }
-  if (playing && opts.endure) {
-    left = (moveAt - Date.now()) / 1000;
-    renderClock();
-    if (left <= 0) dropStone();
-  }
   if (shown !== g.score) {
     const d = g.score - shown;
     shown += Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) / 8));
@@ -163,9 +141,9 @@ export function frame(now) {
   }
 }
 
-function finish(why) {
+function finish() {
   halt();
-  opts.onOver?.(why);
+  opts.onOver?.();
 }
 
 /* ---------- Arrastre ---------- */
@@ -228,6 +206,7 @@ function drop(i, at) {
   const p = g.tray[i];
   const r = g.place(i, at.x, at.y);
   if (!r) return;
+  unanswered = 0;
   play('drop');
   buzz(r.n ? 40 : 12);
   if (r.n) {
@@ -241,13 +220,13 @@ function drop(i, at) {
     const text = [`+${r.points}`];
     if (r.n > 1) text.push(`${r.n} líneas`);
     if (r.combo > 1) text.push(`Combo x${r.combo}`);
+    if (opts.endure) text.push(r.n === 1 ? 'Mandas una piedra' : `Mandas ${r.n} piedras`);
     if (r.perfect) text.push('¡Tablero limpio!');
     toast(text.join('\n'));
   }
   dirty = true;
-  resetMove();
-  opts.onPlace?.();
-  if (g.over) finish('full');
+  opts.onPlace?.(r.n);
+  if (g.over) finish();
 }
 
 $('blast').addEventListener('touchstart', (e) => { if (!e.target.closest('.mini')) e.preventDefault(); }, { passive: false });

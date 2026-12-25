@@ -11,7 +11,7 @@ Juego de bloques para celular y tableta, solo o contra hasta tres personas más.
 Hay dos juegos, y quien crea la sala elige cuál:
 
 - **Clásico:** las piezas caen. Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
-- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de dos formas: *más puntos* en 3 minutos, o *más aguante*, donde si tardas en colocar te cae una piedra y gana el último en pie.
+- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de dos formas: *más puntos*, jugando hasta que ya no quepan piezas, o *más aguante*, donde cada línea le manda una piedra a un rival (se duplican si ese rival no coloca nada) y gana el último que pueda jugar.
 
 ## Cómo está hecho
 

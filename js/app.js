@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=4';
-import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS, BLAST_SECONDS } from './net.js?v=4';
-import * as draw from './draw.js?v=4';
-import * as blast from './blast.js?v=4';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=4';
+import { Game, HIDDEN, W } from './engine.js?v=5';
+import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=5';
+import * as draw from './draw.js?v=5';
+import * as blast from './blast.js?v=5';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -148,7 +148,7 @@ function renderLobby() {
   renderKind();
   $('lobbyKinds').hidden = !players.length;
   $('lobbyRules').hidden = $('ruleNote').hidden = !players.length || kind !== 'blast';
-  $('ruleNote').textContent = rule === 'puntos' ? 'Tres minutos. Gana quien haga más puntos.' : 'Si tardas en colocar, te cae una piedra. Gana el último en pie.';
+  $('ruleNote').textContent = rule === 'puntos' ? 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.' : 'Cada línea tuya le manda una piedra a un rival. Gana el último que pueda jugar.';
   const others = players.length - 1;
   $('players').replaceChildren(...players.map((p) => {
     const li = el('li');
@@ -248,13 +248,14 @@ function onNet(m) {
       if (m.round === round && boards[m.id]) { boards[m.id].b = m.b; boards[m.id].score = m.s; boards[m.id].dirty = true; }
       break;
     case 'garbage':
-      if (m.round === round) game?.addGarbage(m.n);
+      if (m.round !== round) break;
+      if (kind === 'blast') blast.stones(m.n); else game?.addGarbage(m.n);
       break;
     case 'ko':
       if (m.round === round && boards[m.id]) {
         boards[m.id].dead = boards[m.id].dirty = true;
         boards[m.id].node.classList.add('out');
-        if (kind === 'blast') { if (m.id !== room.id && (rule === 'aguante' || blast.timeLeft() > 2)) blast.toast(`${boards[m.id].name} se quedó sin lugar`); }
+        if (kind === 'blast') { if (m.id !== room.id) blast.toast(`${boards[m.id].name} se quedó sin lugar`); }
         else if (m.id !== room.id && !game?.over) toast(`${boards[m.id].name} quedó fuera`);
       }
       break;
@@ -294,7 +295,7 @@ function startGame(how, seed) {
 
 function startBlast(seed) {
   game = null;
-  blast.start({ seed, seconds: mode === 'versus' && rule === 'puntos' ? BLAST_SECONDS : 0, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
+  blast.start({ seed, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
   show('blast');
@@ -302,16 +303,18 @@ function startBlast(seed) {
   else { $('bCount').textContent = ''; blast.go(); }
 }
 
-function sendBlast() {
-  if (mode === 'versus') room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
+function sendBlast(lines) {
+  if (mode !== 'versus') return;
+  room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
+  if (lines && rule === 'aguante') room?.send({ t: 'attack', n: lines, round });
 }
 
-function blastOver(why) {
+function blastOver() {
   play('ko');
   const g = blast.game();
   if (mode === 'versus') {
     $('bCount').className = 'word';
-    $('bCount').textContent = why === 'time' ? 'Se acabó el tiempo' : 'Ya no caben piezas';
+    $('bCount').textContent = 'Ya no caben piezas';
     sendBlast();
     room?.send({ t: 'ko', round });
     return;

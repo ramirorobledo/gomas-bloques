@@ -2,9 +2,8 @@
 // conectan directo a él y él reparte los mensajes y decide quién gana.
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 2;
+const VERSION = 3;
 export const MAX_PLAYERS = 4;
-export const BLAST_SECONDS = 180;
 const SILENCE_MS = 12000;     // sin señales = se fue
 const PING_MS = 2000;
 const RETRY_MS = 2500;
@@ -166,11 +165,6 @@ export class HostRoom extends Room {
     // Si este celular estuvo dormido, el silencio fue suyo y no de los demás.
     if (this.lastCheck && now - this.lastCheck > PING_MS * 3) for (const p of this.players) p.seen = now;
     this.lastCheck = now;
-    // En Blast hay límite de tiempo: si alguien nunca avisó que acabó, se cierra igual.
-    if (this.playing && this.byPoints() && now - this.startedAt > (BLAST_SECONDS + 10) * 1000) {
-      for (const p of this.players) p.alive = false;
-      this.finish();
-    }
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
   }
@@ -212,7 +206,6 @@ export class HostRoom extends Room {
     if (this.playing || this.players.length < 2) return;
     this.playing = true;
     this.round++;
-    this.startedAt = Date.now();
     for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; }
     this.lobby();
     this.deliver({ t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
@@ -229,7 +222,7 @@ export class HostRoom extends Room {
       if (blast) p.score = Math.max(0, Math.floor(+m.s) || 0);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
       if (blast) this.finish();
-    } else if (m.t === 'attack' && this.kind === 'clasico') {
+    } else if (m.t === 'attack' && !this.byPoints()) {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);
       if (n < 1 || !rivals.length) return;

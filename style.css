@@ -145,8 +145,6 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 #bStatus { font: 400 1.05rem/1.1 var(--titulo); text-align: center; }
 #bHud { grid-area: hud; display: flex; align-items: center; justify-content: center; gap: 1.25rem; min-width: 0; }
 #bScore { font: 400 2.9rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
-#bClock { font: 400 1.5rem/1 var(--titulo); font-variant-numeric: tabular-nums; color: var(--sol); }
-#bClock.soon { color: #ff8f7f; }
 #bRivals { display: flex; gap: .6rem; min-width: 0; }
 #bRivals:empty { display: none; }
 #bRivals .rival { width: 4.2rem; }
@@ -162,7 +160,7 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 .slot canvas { pointer-events: none; }
 #bDrag { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; filter: drop-shadow(0 6px 6px rgba(10, 18, 51, .5)); will-change: transform; }
 @media (min-width: 600px) and (min-height: 600px) {
-  #bScore { font-size: 4.2rem; } #bClock { font-size: 2.4rem; }
+  #bScore { font-size: 4.2rem; }
   #bHud { gap: 2.25rem; }
   #bRivals .rival, #bRivals.many .rival { width: 6.5rem; }
   #bRivals .rival p { font-size: 1rem; }

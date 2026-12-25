@@ -1,9 +1,7 @@
 // Reglas de Blast: tablero de 8×8, tres piezas a elegir, se limpian filas y columnas.
-import { rng } from './engine.js?v=4';
+import { rng } from './engine.js?v=5';
 
 export const N = 8;
-// Modo de aguante: segundos para colocar cada pieza; cada vez hay menos
-export const moveLimit = (elapsed) => Math.max(1, 12 - elapsed / 20);
 export const STREAK_MOVES = 3;   // jugadas que aguanta el combo sin limpiar
 
 const parse = (s) => s.split('/').flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [[x, y]] : [])));
