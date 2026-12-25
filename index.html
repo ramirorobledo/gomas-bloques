@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Bloques</title>
+<meta name="description" content="Bloques: juega en tu celular o tableta contra tu familia y amigos.">
+<meta name="theme-color" content="#1a2b78">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Bloques">
+<meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="home" class="screen">
+  <h1><canvas id="title" role="img" aria-label="Bloques"></canvas></h1>
+  <label class="field">Tu nombre
+    <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" spellcheck="false">
+  </label>
+  <div class="stack">
+    <button id="create" class="btn main">Crear sala</button>
+    <form id="joinForm" class="join">
+      <input id="code" maxlength="4" placeholder="Código" aria-label="Código de la sala" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button class="btn">Entrar</button>
+    </form>
+    <button id="solo" class="btn">Jugar solo</button>
+  </div>
+  <p id="best" class="note"></p>
+</main>
+
+<main id="lobby" class="screen" hidden>
+  <p class="note">Código de la sala</p>
+  <p id="roomCode" class="code"></p>
+  <div id="invite">
+    <div id="qr"></div>
+    <button id="share" class="btn main">Mandar invitación</button>
+  </div>
+  <ul id="players"></ul>
+  <p id="lobbyMsg" class="note" role="status"></p>
+  <div class="stack">
+    <button id="start" class="btn main">Empezar</button>
+    <button id="leave" class="btn quiet">Salir de la sala</button>
+  </div>
+</main>
+
+<main id="game" hidden>
+  <header>
+    <button id="menu" class="mini" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <p id="status" role="status"></p>
+    <button id="sound" class="mini" aria-label="Sonido"></button>
+  </header>
+  <section id="left">
+    <button id="holdBox" class="box" aria-label="Guardar pieza"><span>Guardada</span><canvas id="hold"></canvas></button>
+    <div id="rivals"></div>
+  </section>
+  <section id="well">
+    <div id="meter"><i></i></div>
+    <canvas id="board"></canvas>
+    <p id="toast" aria-live="polite"></p>
+    <p id="count"></p>
+  </section>
+  <section id="right">
+    <div class="box"><span>Siguen</span><canvas id="next"></canvas></div>
+    <dl><dt>Puntos</dt><dd id="score">0</dd><dt>Líneas</dt><dd id="lines">0</dd><dt>Nivel</dt><dd id="level">1</dd></dl>
+  </section>
+  <div id="padL" class="pad">
+    <button data-k="left" aria-label="Izquierda"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+    <button data-k="right" aria-label="Derecha"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+    <button data-k="soft" class="wide" aria-label="Bajar"><svg viewBox="0 0 24 24"><path d="M5.5 9 12 15.5 18.5 9"/></svg></button>
+  </div>
+  <div id="padR" class="pad">
+    <button data-k="ccw" aria-label="Girar a la izquierda"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.6 10A7.5 7.5 0 1 1 5 14.5"/></svg></button>
+    <button data-k="cw" class="hot" aria-label="Girar a la derecha"><svg viewBox="0 0 24 24"><path d="M19 5v5h-5M18.4 10A7.5 7.5 0 1 0 19 14.5"/></svg></button>
+    <button data-k="hold">Guardar</button>
+    <button data-k="drop" aria-label="Soltar hasta abajo"><svg viewBox="0 0 24 24"><path d="M12 3v11M6.5 9.5 12 15l5.5-5.5M5 20h14"/></svg></button>
+  </div>
+</main>
+
+<div id="panel" hidden><div role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <h2 id="pTitle"></h2>
+  <div id="pBody"></div>
+  <div class="stack" id="pButtons"></div>
+</div></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

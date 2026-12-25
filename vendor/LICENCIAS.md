@@ -1,0 +1,3 @@
+- `peerjs.min.js` — PeerJS 1.5.5, licencia MIT. https://github.com/peers/peerjs
+- `qrcode.js` — qrcode-generator, Kazuhiko Arase, licencia MIT. https://github.com/kazuhikoarase/qrcode-generator
+- `lilita-one.woff2` — Lilita One, SIL Open Font License 1.1. https://fonts.google.com/specimen/Lilita+One
