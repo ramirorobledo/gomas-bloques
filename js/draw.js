@@ -1,6 +1,6 @@
 // Dibujo de los azulejos. Cada pieza tiene color y motivo propios, para que
 // también se distingan sin depender del color.
-import { W, HIDDEN, SHAPES } from './engine.js?v=3';
+import { W, HIDDEN, SHAPES } from './engine.js?v=4';
 
 export const COLORS = {
   I: ['#2fc3bd', '#0d6f74', '#c9f5ee'],
@@ -117,13 +117,13 @@ export function drawGame(c, g, s, fx, now) {
   }
 }
 
-export function drawMini(c, b, s, dead) {
+export function drawMini(c, b, s, dead, w = W, h = 20) {
   c.fillStyle = '#0a1233';
-  c.fillRect(0, 0, W * s, 20 * s);
+  c.fillRect(0, 0, w * s, h * s);
   for (let i = 0; i < b.length; i++) {
-    if (b[i] !== '.') drawTile(c, b[i], (i % W) * s, Math.floor(i / W) * s, s);
+    if (b[i] !== '.') drawTile(c, b[i], (i % w) * s, Math.floor(i / w) * s, s);
   }
-  if (dead) { c.fillStyle = 'rgba(10,18,51,.72)'; c.fillRect(0, 0, W * s, 20 * s); }
+  if (dead) { c.fillStyle = 'rgba(10,18,51,.72)'; c.fillRect(0, 0, w * s, h * s); }
 }
 
 export function drawPiece(c, t, w, h, s, dim) {

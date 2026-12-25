@@ -2,8 +2,9 @@
 // conectan directo a él y él reparte los mensajes y decide quién gana.
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 1;
+const VERSION = 2;
 export const MAX_PLAYERS = 4;
+export const BLAST_SECONDS = 180;
 const SILENCE_MS = 12000;     // sin señales = se fue
 const PING_MS = 2000;
 const RETRY_MS = 2500;
@@ -93,6 +94,8 @@ export class HostRoom extends Room {
     this.id = 'host';
     this.players = [{ id: 'host', name: this.name, wins: 0, alive: false, conn: null }];
     this.playing = false;
+    this.kind = 'clasico';
+    this.rule = 'puntos';   // Blast: 'puntos' o 'aguante'
     this.round = 0;
     this.timer = setInterval(() => this.check(), PING_MS);
     this.open();
@@ -163,6 +166,11 @@ export class HostRoom extends Room {
     // Si este celular estuvo dormido, el silencio fue suyo y no de los demás.
     if (this.lastCheck && now - this.lastCheck > PING_MS * 3) for (const p of this.players) p.seen = now;
     this.lastCheck = now;
+    // En Blast hay límite de tiempo: si alguien nunca avisó que acabó, se cierra igual.
+    if (this.playing && this.byPoints() && now - this.startedAt > (BLAST_SECONDS + 10) * 1000) {
+      for (const p of this.players) p.alive = false;
+      this.finish();
+    }
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
   }
@@ -186,18 +194,28 @@ export class HostRoom extends Room {
   broadcast(m, except) { for (const p of this.players) if (p !== except && p.id !== 'host') this.to(p, m); }
   deliver(m, except) { for (const p of [...this.players]) if (p !== except) this.to(p, m); }
 
+  byPoints() { return this.kind === 'blast' && this.rule === 'puntos'; }
+
   lobby() {
     const players = this.players.map(({ id, name, wins, alive }) => ({ id, name, wins, alive }));
-    this.deliver({ t: 'lobby', players, playing: this.playing, round: this.round });
+    this.deliver({ t: 'lobby', players, playing: this.playing, round: this.round, kind: this.kind, rule: this.rule });
+  }
+
+  setKind(kind, rule) {
+    if (this.playing) return;
+    this.kind = kind;
+    this.rule = rule;
+    this.lobby();
   }
 
   start() {
     if (this.playing || this.players.length < 2) return;
     this.playing = true;
     this.round++;
-    for (const p of this.players) p.alive = true;
+    this.startedAt = Date.now();
+    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; }
     this.lobby();
-    this.deliver({ t: 'start', round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+    this.deliver({ t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
 
   // Mensajes del jugador local
@@ -206,9 +224,12 @@ export class HostRoom extends Room {
   handle(p, m) {
     if (!this.playing || m.round !== this.round || !p.alive) return;
     if (m.t === 'state') {
-      if (!/^[IOTSZJLG.]{200}$/.test(m.b)) return;
-      this.deliver({ t: 'state', id: p.id, b: m.b, round: m.round }, p);
-    } else if (m.t === 'attack') {
+      const blast = this.kind === 'blast';
+      if (!(blast ? /^[IOTSZJLG.]{64}$/ : /^[IOTSZJLG.]{200}$/).test(m.b)) return;
+      if (blast) p.score = Math.max(0, Math.floor(+m.s) || 0);
+      this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
+      if (blast) this.finish();
+    } else if (m.t === 'attack' && this.kind === 'clasico') {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);
       if (n < 1 || !rivals.length) return;
@@ -225,10 +246,20 @@ export class HostRoom extends Room {
     if (!this.playing) return;
     const alive = this.players.filter((p) => p.alive);
     if (alive.length > 1) return;
+    let winner = alive[0];
+    if (this.byPoints()) {
+      // Gana quien haga más puntos. Si solo queda uno y ya va arriba, no hay que esperar.
+      const all = this.players.filter((p) => p.inRound).sort((a, b) => b.score - a.score);
+      const top = all.length === 1 || all[0]?.score > all[1]?.score ? all[0] : null;
+      if (winner && winner !== top) return;
+      winner = top;
+    }
     this.playing = false;
-    if (alive[0]) { alive[0].wins++; alive[0].alive = false; }
+    for (const p of this.players) p.alive = p.inRound = false;
+    if (winner) winner.wins++;
     this.lobby();
-    this.deliver({ t: 'end', winner: alive[0]?.id ?? null, round: this.round });
+    const scores = this.kind === 'blast' ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
+    this.deliver({ t: 'end', winner: winner?.id ?? null, scores, round: this.round });
   }
 
   leave() {

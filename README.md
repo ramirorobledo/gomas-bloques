@@ -8,13 +8,17 @@ Juego de bloques para celular y tableta, solo o contra hasta tres personas más.
 2. Los demás abren la liga. Funciona igual en iPhone, iPad y Android.
 3. Quien creó la sala toca **Empezar** y debe dejar la página abierta: su celular es el centro de la partida.
 
-Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
+Hay dos juegos, y quien crea la sala elige cuál:
+
+- **Clásico:** las piezas caen. Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
+- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de dos formas: *más puntos* en 3 minutos, o *más aguante*, donde si tardas en colocar te cae una piedra y gana el último en pie.
 
 ## Cómo está hecho
 
 Página estática, sin instalación ni compilación. Los celulares se conectan directo entre sí (WebRTC); el servicio gratuito de PeerJS solo los presenta.
 
 - `js/engine.js`: reglas del juego
+- `js/blast-engine.js`, `js/blast.js`: reglas y pantalla de Blast
 - `js/net.js`: salas y conexión
 - `js/app.js`: pantallas y controles
 - `js/draw.js`, `js/sound.js`: dibujo y sonido
