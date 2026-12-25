@@ -219,9 +219,9 @@ export class HostRoom extends Room {
     if (m.t === 'state') {
       const blast = this.kind === 'blast';
       if (!(blast ? /^[IOTSZJLG.]{64}$/ : /^[IOTSZJLG.]{200}$/).test(m.b)) return;
-      if (blast) p.score = Math.max(0, Math.floor(+m.s) || 0);
+      p.score = Math.max(0, Math.floor(+m.s) || 0);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
-      if (blast) this.finish();
+      if (this.byPoints()) this.finish();
     } else if (m.t === 'attack' && !this.byPoints()) {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);

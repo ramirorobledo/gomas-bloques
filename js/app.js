@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=5';
-import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=5';
-import * as draw from './draw.js?v=5';
-import * as blast from './blast.js?v=5';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=5';
+import { Game, HIDDEN, W } from './engine.js?v=6';
+import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=6';
+import * as draw from './draw.js?v=6';
+import * as blast from './blast.js?v=6';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -369,7 +369,7 @@ function buildRivals() {
     const r = next[p.id];
     r.name = p.name;
     r.dirty = true;
-    if (!r.node) { r.node = el('div', null, 'rival'); r.cv = el('canvas'); r.label = el('p'); r.node.append(r.cv, r.label); }
+    if (!r.node) { r.node = el('div', null, 'rival'); r.cv = el('canvas'); r.label = el('p'); r.pts = el('b', '0'); r.node.append(r.cv, r.label, r.pts); }
     r.label.textContent = p.name;
   }
   boards = next;
@@ -488,10 +488,10 @@ function sendState(force) {
   const now = performance.now();
   if (!force && now - lastSentAt < SEND_MS) return;
   const b = game.snapshot();
-  if (b === lastSent) return;
-  lastSent = b;
+  if (b + game.score === lastSent) return;
+  lastSent = b + game.score;
   lastSentAt = now;
-  room?.send({ t: 'state', b, round });
+  room?.send({ t: 'state', b, s: game.score, round });
 }
 
 /* ---------- Dibujo ---------- */
@@ -521,7 +521,7 @@ function layout() {
   const list = Object.values(boards);
   if (list.length) {
     const box = $('rivals').getBoundingClientRect();
-    const h = box.height / list.length - 26;
+    const h = box.height / list.length - (innerWidth >= 600 && innerHeight >= 600 ? 66 : 48);
     miniCell = Math.max(2, Math.floor(Math.min(side / W, h / 20) * dpr));
     for (const r of list) {
       draw.fit(r.cv, miniCell * W, miniCell * 20);
@@ -532,10 +532,12 @@ function layout() {
   dirty = true;
 }
 
+const showPoints = (r) => { r.pts.textContent = (r.score || 0).toLocaleString('es-MX'); };
+
 function layoutBlastRivals() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const r of Object.values(boards)) {
-    miniCell = Math.max(2, Math.floor((r.node.clientWidth * dpr) / 8));
+    miniCell = Math.max(2, Math.floor(((Object.keys(boards).length > 1 ? r.node.clientWidth : parseFloat(getComputedStyle(document.documentElement).fontSize) * 4.2) * dpr) / 8));
     draw.fit(r.cv, miniCell * 8, miniCell * 8);
     r.cv.style.width = `${(miniCell * 8) / dpr}px`;
     r.dirty = true;
@@ -584,7 +586,7 @@ function frame(now) {
     blast.frame(now);
     for (const r of Object.values(boards)) if (r.dirty) {
       r.dirty = false;
-      r.label.textContent = `${r.name}\n${(r.score || 0).toLocaleString('es-MX')}`;
+      showPoints(r);
       draw.drawMini(r.cv.getContext('2d'), r.b, miniCell, r.dead, 8, 8);
     }
     return;
@@ -603,6 +605,7 @@ function frame(now) {
   if (pressAt) { stats.taps++; stats.delay += performance.now() - pressAt; pressAt = 0; }
   for (const r of Object.values(boards)) if (r.dirty) {
     r.dirty = false;
+    showPoints(r);
     draw.drawMini(r.cv.getContext('2d'), r.b, miniCell, r.dead);
   }
 }
