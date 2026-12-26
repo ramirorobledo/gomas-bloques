@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=11';
-import { drawTile, fit, COLORS } from './draw.js?v=11';
-import { play, buzz, unlock } from './sound.js?v=11';
+import { BlastGame, N } from './blast-engine.js?v=12';
+import { drawTile, fit, COLORS } from './draw.js?v=12';
+import { play, buzz, unlock } from './sound.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');

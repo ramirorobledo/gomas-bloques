@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=11';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=11';
-import * as draw from './draw.js?v=11';
-import * as blast from './blast.js?v=11';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=11';
+import { Game, HIDDEN, W } from './engine.js?v=12';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=12';
+import * as draw from './draw.js?v=12';
+import * as blast from './blast.js?v=12';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -305,7 +305,7 @@ function startBlast(seed, late) {
   let saved = null;
   if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
   blastSeed = seed;
-  blast.start({ seed, saved: saved?.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
+  blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
   show('blast');
