@@ -1,5 +1,5 @@
 // Reglas de Blast: tablero de 8×8, tres piezas a elegir, se limpian filas y columnas.
-import { rng } from './engine.js?v=7';
+import { rng } from './engine.js?v=8';
 
 export const N = 8;
 export const STREAK_MOVES = 3;   // jugadas que aguanta el combo sin limpiar
@@ -121,6 +121,13 @@ export class BlastGame {
     if (!this.tray.some((q) => q && this.fitsAnywhere(q))) this.over = true;
     return spot;
   }
+
+  // Para retomar la partida si se recarga la página
+  save() {
+    const { grid, deals, score, lines, combo, idle, over } = this;
+    return { grid, deals, score, lines, combo, idle, over, tray: this.tray.map((p) => PIECES.indexOf(p)) };
+  }
+  restore(s) { Object.assign(this, s, { tray: s.tray.map((i) => PIECES[i] || null) }); }
 
   snapshot() { return this.grid.map((r) => r.map((c) => c || '.').join('')).join(''); }
 }

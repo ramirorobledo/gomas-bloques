@@ -4,7 +4,8 @@ const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const VERSION = 4;
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
-const SILENCE_MS = 12000;     // sin señales = se fue
+const SILENCE_MS = 20000;     // sin señales = se fue
+const TRY_MS = 9000;          // lo que se espera a que abra una conexión
 const PING_MS = 2000;
 const RETRY_MS = 2500;
 
@@ -13,7 +14,17 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } },
 };
 const randomText = (n, abc) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => abc[v % abc.length]).join('');
+const page = {
+  get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* nada */ } },
+};
 const newId = () => randomText(12, 'abcdefghijkmnpqrstuvwxyz0123456789');
+
+const PAGE = newId();          // distinto cada vez que se carga la página
+
+// El navegador suele descartar la página al irse a WhatsApp: con esto, al volver,
+// quien creó la sala la recupera sola.
+export const wasHosting = () => !!page.get('bloques.anfitrion');
 
 export const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Jugador';
@@ -45,10 +56,12 @@ class Room {
     this.listener = on;
     this.closed = false;
     this.onVisible = () => {
-      if (document.hidden) this.hiddenAt = Date.now();
-      else if (this.hiddenAt && Date.now() - this.hiddenAt > 2500) this.wake();
+      if (!document.hidden) this.wake();
     };
     document.addEventListener('visibilitychange', this.onVisible);
+    // Cambio de wifi a datos o al revés
+    addEventListener('online', this.onVisible);
+    navigator.connection?.addEventListener?.('change', this.onVisible);
   }
 
   emit(m) { if (!this.closed) this.listener(m); }
@@ -73,6 +86,8 @@ class Room {
   close() {
     this.closed = true;
     document.removeEventListener('visibilitychange', this.onVisible);
+    removeEventListener('online', this.onVisible);
+    navigator.connection?.removeEventListener?.('change', this.onVisible);
     clearInterval(this.timer);
     clearTimeout(this.reTimer);
     clearTimeout(this.retryTimer);
@@ -96,6 +111,12 @@ export class HostRoom extends Room {
     this.kind = 'clasico';
     this.rule = 'puntos';   // Blast: 'puntos' o 'aguante'
     this.round = 0;
+    this.out = new Set();       // ya perdieron en esta partida
+    this.entered = new Map();   // quienes han jugado esta partida y sus puntos
+    this.wins = page.get('bloques.ganadas') || {};
+    this.players[0].wins = this.wins.host || 0;
+    this.freshAt = Date.now();
+    page.set('bloques.anfitrion', true);
     this.timer = setInterval(() => this.check(), PING_MS);
     this.open();
   }
@@ -121,26 +142,32 @@ export class HostRoom extends Room {
   }
 
   accept(conn) {
+    this.freshAt = Date.now();
     let player = null;
     conn.on('data', (m) => {
       if (this.closed || !m || typeof m !== 'object') return;
       if (m.t === 'hello' && !player) {
-        if (m.v !== VERSION) return this.reject(conn, 'version');
+        if (!(m.v >= VERSION)) return this.reject(conn, 'version');
         const id = String(m.id || '').slice(0, 24);
         if (!id || id === 'host') return;
         player = this.players.find((p) => p.id === id);
         if (player) {
           const old = player.conn;
           player.conn = conn;
-          if (old && old !== conn) old.close();
+          if (old && old !== conn) {
+            if (m.page && player.page !== m.page) this.reject(old, 'replaced'); else old.close();
+          }
         } else {
           if (this.players.length >= MAX_PLAYERS[this.kind]) return this.reject(conn, 'full');
-          player = { id, wins: 0, alive: false, conn };
+          player = { id, wins: this.wins[id] || 0, alive: false, conn };
           this.players.push(player);
         }
         player.name = cleanName(m.name);
+        player.page = m.page;
         player.seen = Date.now();
+        const late = this.playing && this.rejoin(player, m.round);
         this.lobby();
+        if (late) this.to(player, { ...this.startMsg, late: true });
         return;
       }
       if (!player || player.conn !== conn) return;
@@ -155,8 +182,29 @@ export class HostRoom extends Room {
     conn.on('error', () => {});
   }
 
+  // Alguien llega o regresa con la partida empezada. Devuelve true si hay que
+  // mandarle el inicio; en Blast puede retomar su tablero o empezar tarde.
+  rejoin(p, round) {
+    if (round === undefined || this.out.has(p.id)) return false;
+    const before = this.entered.has(p.id);
+    const back = () => {
+      p.alive = p.inRound = true;
+      p.score = this.entered.get(p.id) || 0;
+      this.entered.set(p.id, p.score);
+    };
+    if (before && round === this.round) { back(); return false; }
+    if (this.kind === 'blast' && (before || this.byPoints())) { back(); return true; }
+    if (p.alive) {
+      p.alive = false;
+      this.out.add(p.id);
+      this.deliver({ t: 'ko', id: p.id, round: this.round });
+      this.finish();
+    }
+    return false;
+  }
+
   reject(conn, why) {
-    conn.send({ t: 'reject', why, max: MAX_PLAYERS[this.kind] });
+    conn.send({ t: 'reject', why, v: VERSION, max: MAX_PLAYERS[this.kind] });
     setTimeout(() => conn.close(), 500);
   }
 
@@ -167,6 +215,8 @@ export class HostRoom extends Room {
     this.lastCheck = now;
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
+    // En la sala se renueva la señal de vez en cuando, por si se cortó sin avisar
+    if (!this.playing && !document.hidden && now - this.freshAt > 45000) { this.freshAt = now; this.wake(); }
   }
 
   remove(p) {
@@ -206,9 +256,12 @@ export class HostRoom extends Room {
     if (this.playing || this.players.length < 2) return;
     this.playing = true;
     this.round++;
-    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; }
+    this.out.clear();
+    this.entered.clear();
+    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; this.entered.set(p.id, 0); }
     this.lobby();
-    this.deliver({ t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+    this.startMsg = { t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
+    this.deliver(this.startMsg);
   }
 
   // Mensajes del jugador local
@@ -220,6 +273,7 @@ export class HostRoom extends Room {
       const blast = this.kind === 'blast';
       if (!(blast ? /^[IOTSZJLG.]{64}$/ : /^[IOTSZJLG.]{200}$/).test(m.b)) return;
       p.score = Math.max(0, Math.floor(+m.s) || 0);
+      this.entered.set(p.id, p.score);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
       if (this.byPoints()) this.finish();
     } else if (m.t === 'attack' && !this.byPoints()) {
@@ -230,6 +284,7 @@ export class HostRoom extends Room {
       this.to(target, { t: 'garbage', n, from: p.id, round: m.round });
     } else if (m.t === 'ko') {
       p.alive = false;
+      this.out.add(p.id);
       this.deliver({ t: 'ko', id: p.id, round: m.round });
       this.finish();
     }
@@ -249,7 +304,10 @@ export class HostRoom extends Room {
     }
     this.playing = false;
     for (const p of this.players) p.alive = p.inRound = false;
-    if (winner) winner.wins++;
+    if (winner) {
+      this.wins[winner.id] = ++winner.wins;
+      page.set('bloques.ganadas', this.wins);
+    }
     this.lobby();
     const scores = this.kind === 'blast' ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
     this.deliver({ t: 'end', winner: winner?.id ?? null, scores, round: this.round });
@@ -257,6 +315,8 @@ export class HostRoom extends Room {
 
   leave() {
     this.broadcast({ t: 'bye' });
+    page.set('bloques.anfitrion', false);
+    page.set('bloques.ganadas', {});
     this.close();
   }
 }
@@ -266,11 +326,11 @@ export class GuestRoom extends Room {
     super(name, on);
     this.isHost = false;
     this.code = cleanCode(code);
-    // Por pestaña, para que recargar la página conserve el lugar
-    let id = null;
-    try { id = sessionStorage.getItem('bloques.id'); } catch { /* nada */ }
-    this.id = id || newId();
-    try { sessionStorage.setItem('bloques.id', this.id); } catch { /* nada */ }
+    this.round = 0;
+    // Por celular: quien cierra la página y vuelve a abrir la liga es la misma persona
+    this.id = String(store.get('bloques.id') || page.get('bloques.id') || newId());
+    store.set('bloques.id', this.id);
+    page.set('bloques.id', this.id);
     this.timer = setInterval(() => this.check(), PING_MS);
     this.open();
   }
@@ -279,12 +339,12 @@ export class GuestRoom extends Room {
     if (this.closed) return;
     const peer = new Peer(peerOptions());
     this.peer = peer;
-    peer.on('open', () => { if (!this.conn?.open) this.connect(); });
-    peer.on('disconnected', () => { if (!peer.destroyed) this.reconnect(); });
+    peer.on('open', () => { if (this.peer === peer && !this.conn?.open) this.connect(); });
+    peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) this.reconnect(); });
     peer.on('error', (e) => {
       if (this.closed || this.peer !== peer) return;
       if (e.type === 'browser-incompatible') return this.emit({ t: 'closed', why: 'browser' });
-      if (e.type === 'peer-unavailable') this.emit({ t: 'searching' });
+      if (e.type === 'peer-unavailable') this.emit({ t: 'searching', why: 'absent' });
       else if (!this.conn?.open) this.emit({ t: 'signal' });
       if (peer.destroyed) this.retryTimer = setTimeout(() => this.open(), RETRY_MS);
       else if (peer.disconnected) this.reconnect();
@@ -309,20 +369,27 @@ export class GuestRoom extends Room {
     if (!conn) return this.retry();
     this.conn = conn;
     this.openTimer = setTimeout(() => {
-      if (this.conn === conn && !conn.open) { this.emit({ t: 'searching' }); this.connect(); }
-    }, 12000);
+      if (this.conn !== conn || conn.open) return;
+      // Se empieza de cero: la señal pudo haberse quedado muerta
+      this.emit({ t: 'searching', why: 'blocked' });
+      this.conn = null;
+      const p = this.peer;
+      this.peer = null;
+      p?.destroy();
+      this.open();
+    }, TRY_MS);
     conn.on('open', () => {
       if (this.conn !== conn) return;
       clearTimeout(this.openTimer);
       this.seen = Date.now();
-      conn.send({ t: 'hello', v: VERSION, id: this.id, name: this.name });
+      conn.send({ t: 'hello', v: VERSION, id: this.id, page: PAGE, round: this.round, name: this.name });
     });
     conn.on('data', (m) => {
       if (this.conn !== conn || !m || typeof m !== 'object') return;
       this.seen = Date.now();
       if (m.t === 'ping') return;
       if (m.t === 'bye') return this.finish('host');
-      if (m.t === 'reject') return this.finish(m.why, m.max);
+      if (m.t === 'reject') return this.finish(m.why, m);
       this.emit(m);
     });
     conn.on('close', () => { if (this.conn === conn) this.lost(); });
@@ -336,8 +403,8 @@ export class GuestRoom extends Room {
     this.retry(500);
   }
 
-  finish(why, max) {
-    this.emit({ t: 'closed', why, max });
+  finish(why, info) {
+    this.emit({ t: 'closed', why, max: info?.max, newer: info?.v > VERSION });
     this.close();
   }
 

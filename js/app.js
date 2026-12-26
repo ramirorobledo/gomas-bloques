@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=7';
-import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=7';
-import * as draw from './draw.js?v=7';
-import * as blast from './blast.js?v=7';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=7';
+import { Game, HIDDEN, W } from './engine.js?v=8';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=8';
+import * as draw from './draw.js?v=8';
+import * as blast from './blast.js?v=8';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -191,7 +191,8 @@ $('share').onclick = async () => {
 const CLOSED = {
   host: ['Se cerró la sala', 'Quien la creó se salió.'],
   full: ['La sala está llena', 'Ya no caben más jugadores.'],
-  version: ['Hay una versión nueva', 'Recarguen la página en los dos celulares y vuelvan a entrar.'],
+  version: ['Hay una versión nueva', 'Quien creó la sala tiene la versión anterior abierta. Que recargue su página y vuelve a entrar.'],
+  replaced: ['Entraste desde otra ventana', 'Sigue jugando allá, o vuelve a abrir la liga aquí.'],
   browser: ['Este navegador no puede jugar en línea', 'Abre la liga en Safari o Chrome.'],
 };
 
@@ -213,7 +214,9 @@ function onNet(m) {
     case 'searching':
       if (ingame) setStatus('Reconectando…');
       else {
-        room.note = m.again ? 'Se cortó la conexión. Reconectando…' : 'Buscando la sala… Pide que la dejen abierta en pantalla.';
+        room.note = m.again ? 'Se cortó la conexión. Reconectando…'
+          : m.why === 'absent' ? `La sala ${room.code} no está abierta. Quien la creó debe tenerla en pantalla. Sigo buscando…`
+            : 'Encontré la sala, pero no logro conectar. Quien la creó debe tenerla en pantalla. Sigo intentando…';
         renderLobby();
       }
       break;
@@ -231,6 +234,7 @@ function onNet(m) {
         if (screen === 'blast') blast.halt();
         else if (game && !game.over) game.over = true;
       }
+      if (m.playing && m.round === round) for (const p of players) if (boards[p.id]) boards[p.id].dead = !p.alive;
       buildRivals();
       // Si se perdió el aviso del final, de vuelta a la sala
       if (!$('panel').dataset.end && (!m.playing || m.round !== round)) {
@@ -241,9 +245,9 @@ function onNet(m) {
     }
     case 'start':
       clearTimeout(strayTimer);
-      round = m.round;
+      round = room.round = m.round;
       setGame(m);
-      startGame('versus', m.seed);
+      startGame('versus', m.seed, m.late);
       break;
     case 'state':
       if (m.round === round && boards[m.id]) { boards[m.id].b = m.b; boards[m.id].score = m.s; boards[m.id].dirty = true; }
@@ -264,6 +268,7 @@ function onNet(m) {
       if (m.round === round && ingame) endVersus(m.winner, m.scores);
       break;
     case 'closed': {
+      if (m.newer) { room = null; return update(true); }
       const [t, text] = CLOSED[m.why] || CLOSED.host;
       const b = m.why === 'full' && +m.max ? `Caben hasta ${+m.max} jugadores.` : text;
       stopGame();
@@ -278,7 +283,7 @@ function onNet(m) {
 
 /* ---------- Partida ---------- */
 
-function startGame(how, seed) {
+function startGame(how, seed, late) {
   mode = how;
   delete $('panel').dataset.end;
   closePanel();
@@ -287,7 +292,7 @@ function startGame(how, seed) {
   lastSent = '';
   paused = false;
   endScores = null;
-  if (kind === 'blast') return startBlast(seed);
+  if (kind === 'blast') return startBlast(seed, late);
   game = new Game({ seed, msPerLevel: mode === 'versus' ? MS_PER_LEVEL_VERSUS : 0, onEvent });
   buildRivals();
   renderStatus();
@@ -295,18 +300,26 @@ function startGame(how, seed) {
   countdown();
 }
 
-function startBlast(seed) {
+function startBlast(seed, late) {
   game = null;
-  blast.start({ seed, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
+  let saved = null;
+  if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
+  blastSeed = seed;
+  blast.start({ seed, saved: saved?.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
   show('blast');
-  if (mode === 'versus') countdown();
-  else { $('bCount').textContent = ''; blast.go(); }
+  if (mode === 'versus' && !late) return countdown();
+  $('bCount').textContent = '';
+  blast.go();
+  if (!late) return;
+  if (blast.game().over) { blast.halt(); blastOver(); } else sendBlast();
 }
 
+let blastSeed = 0;
 function sendBlast(lines) {
   if (mode !== 'versus') return;
+  save('bloques.partida', JSON.stringify({ seed: blastSeed, state: blast.game().save() }));
   room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
   if (lines && rule === 'aguante') room?.send({ t: 'attack', n: lines, round });
 }
@@ -370,6 +383,7 @@ function buildRivals() {
     next[p.id] = boards[p.id] || { b: '.'.repeat(kind === 'blast' ? 64 : 200), score: 0, dead: false };
     const r = next[p.id];
     r.name = p.name;
+    r.node?.classList.toggle('out', r.dead);
     r.dirty = true;
     if (!r.node) { r.node = el('div', null, 'rival'); r.cv = el('canvas'); r.label = el('p'); r.pts = el('b', '0'); r.node.append(r.cv, r.label, r.pts); }
     r.label.textContent = p.name;
@@ -780,7 +794,21 @@ new ResizeObserver(() => layout()).observe($('well'));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { releaseAll(); if ((screen === 'game' || screen === 'blast') && mode === 'solo') openMenu(); } else { keepAwake(); unlock(); }
 });
-addEventListener('pagehide', (e) => { if (!e.persisted) room?.leave(); });
+// Sin despedida: si solo recargó o el navegador descartó la página, conserva su lugar
+addEventListener('pagehide', (e) => { if (!e.persisted) room?.close(); });
+
+// Fuera de una partida, si ya hay versión nueva se recarga sola y vuelve a la sala
+function update(force) {
+  fetch(`version.json?${Date.now()}`, { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
+    if (!force && (v === window.VERSION || (screen !== 'home' && screen !== 'lobby') || !$('panel').hidden)) return;
+    const u = new URL(location.href);
+    if (!force && u.searchParams.get('v') === v) return;
+    u.searchParams.set('v', v);
+    location.replace(u);
+  }).catch(() => {});
+}
+setInterval(() => { if (!document.hidden) update(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
 
 /* ---------- Arranque ---------- */
 
@@ -789,7 +817,8 @@ renderSound();
 show('home');
 
 const invited = cleanCode(new URLSearchParams(location.search).get('sala'));
-if (invited.length === 4) {
+if (wasHosting() && !invited) createRoom();
+else if (invited.length === 4) {
   // Quien ya tiene nombre entra directo; si no, primero se lo pedimos.
   if ($('name').value) joinRoom(invited);
   else {
