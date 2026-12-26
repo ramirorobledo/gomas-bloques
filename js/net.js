@@ -1,10 +1,10 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=10';
+import { RelayHost, RelayGuest } from './relay.js?v=11';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 4;
+const VERSION = 5;
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 20000;     // sin señales = se fue
 const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo
@@ -291,8 +291,8 @@ export class HostRoom extends Room {
       p.score = Math.max(0, Math.floor(+m.s) || 0);
       this.entered.set(p.id, p.score);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
-      if (this.byPoints()) this.finish();
-    } else if (m.t === 'attack' && !this.byPoints()) {
+      if (blast) this.finish();
+    } else if (m.t === 'attack' && this.kind === 'clasico') {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);
       if (n < 1 || !rivals.length) return;
@@ -311,8 +311,9 @@ export class HostRoom extends Room {
     const alive = this.players.filter((p) => p.alive);
     if (alive.length > 1) return;
     let winner = alive[0];
-    if (this.byPoints()) {
-      // Gana quien haga más puntos. Si solo queda uno y ya va arriba, no hay que esperar.
+    if (this.kind === 'blast') {
+      // La cuenta son puntos o, en Más aguante, piezas colocadas. Si solo queda uno y ya
+      // va arriba, gana; si va abajo sigue jugando, para que no gane quien deja de jugar.
       const all = this.players.filter((p) => p.inRound).sort((a, b) => b.score - a.score);
       const top = all.length === 1 || all[0]?.score > all[1]?.score ? all[0] : null;
       if (winner && winner !== top) return;

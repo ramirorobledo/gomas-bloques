@@ -1,5 +1,5 @@
 // Reglas de Blast: tablero de 8×8, tres piezas a elegir, se limpian filas y columnas.
-import { rng } from './engine.js?v=10';
+import { rng } from './engine.js?v=11';
 
 export const N = 8;
 export const STREAK_MOVES = 3;   // jugadas que aguanta el combo sin limpiar
@@ -33,6 +33,7 @@ export class BlastGame {
     this.grid = Array.from({ length: N }, () => new Array(N).fill(''));
     this.deals = 0;
     this.score = 0;
+    this.placed = 0;
     this.lines = 0;
     this.combo = 0;
     this.idle = 0;
@@ -88,6 +89,7 @@ export class BlastGame {
     const { rows, cols } = this.linesWith(p, x, y);
     for (const [cx, cy] of p.cells) this.grid[y + cy][x + cx] = p.t;
     this.tray[i] = null;
+    this.placed++;
 
     const n = rows.length + cols.length;
     const cleared = [];
@@ -111,21 +113,10 @@ export class BlastGame {
     return { points, n, rows, cols, cleared, combo: this.combo, perfect };
   }
 
-  // Piedra: ocupa una casilla libre al azar (modo de aguante)
-  stone(rand = Math.random) {
-    if (this.over) return null;
-    const free = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!this.grid[y][x]) free.push([x, y]);
-    const spot = free[Math.floor(rand() * free.length)];
-    if (spot) this.grid[spot[1]][spot[0]] = 'G';
-    if (!this.tray.some((q) => q && this.fitsAnywhere(q))) this.over = true;
-    return spot;
-  }
-
   // Para retomar la partida si se recarga la página
   save() {
-    const { grid, deals, score, lines, combo, idle, over } = this;
-    return { grid, deals, score, lines, combo, idle, over, tray: this.tray.map((p) => PIECES.indexOf(p)) };
+    const { grid, deals, score, placed, lines, combo, idle, over } = this;
+    return { grid, deals, score, placed, lines, combo, idle, over, tray: this.tray.map((p) => PIECES.indexOf(p)) };
   }
   restore(s) { Object.assign(this, s, { tray: s.tray.map((i) => PIECES[i] || null) }); }
 

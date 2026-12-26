@@ -147,6 +147,8 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 }
 #blast header { grid-area: head; }
 #bStatus { font: 400 1.05rem/1.1 var(--titulo); text-align: center; }
+#bScore::after { content: attr(data-unit); font-size: 1.1rem; margin-left: .3rem; color: var(--suave); }
+#bScore[data-unit=""]::after { margin: 0; }
 #bHud { grid-area: hud; display: flex; align-items: center; justify-content: center; gap: 1.25rem; min-width: 0; }
 #bScore { font: 400 2.9rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 #bRivals { display: flex; gap: .6rem; min-width: 0; }

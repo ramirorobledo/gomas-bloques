@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=10';
-import { drawTile, fit, COLORS } from './draw.js?v=10';
-import { play, buzz, unlock } from './sound.js?v=10';
+import { BlastGame, N } from './blast-engine.js?v=11';
+import { drawTile, fit, COLORS } from './draw.js?v=11';
+import { play, buzz, unlock } from './sound.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -15,7 +15,6 @@ let drag = null;
 let fx = [];
 let dirty = true;
 let shown = 0;
-let unanswered = 0;
 
 export function start(o) {
   opts = o;
@@ -23,35 +22,18 @@ export function start(o) {
   if (o.saved) { try { g.restore(o.saved); } catch { g = new BlastGame({ seed: o.seed }); } }
   playing = false;
   fx = [];
-  unanswered = 0;
   shown = 0;
   cancelDrag();
   $('bToast').classList.remove('on');
   dirty = true;
 }
 export function go() { playing = true; }
-// Piedras que manda un rival: caen al momento, juegues o no. Si no has colocado
-// nada desde la vez pasada se duplican, para que no convenga quedarse quieto.
-export function stones(n) {
-  if (!g || g.over || !playing) return;
-  n *= 2 ** Math.min(6, unanswered++);
-  for (let i = 0; i < n && !g.over; i++) {
-    const at = g.stone();
-    if (at) fx.push({ x: at[0], y: at[1], land: true, at: performance.now(), ms: 420 });
-  }
-  play('garbage');
-  buzz(40);
-  toast(n === 1 ? 'Te cayó una piedra' : `Te cayeron ${n} piedras`);
-  if (drag?.at && !g.fits(drag.p, drag.at.x, drag.at.y)) drag.at = null;
-  dirty = true;
-  opts.onPlace?.(0);
-  if (g.over) finish();
-}
-
 export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
 export function halt() { playing = false; cancelDrag(); dirty = true; }
 export const game = () => g;
+// Lo que decide la partida: puntos, o piezas colocadas en Más aguante
+export const tally = () => (opts.endure ? g.placed : g.score);
 
 export function toast(text) {
   const t = $('bToast');
@@ -103,12 +85,6 @@ function render(now) {
   for (const f of fx) {
     const k = Math.min(1, Math.max(0, (now - f.at) / f.ms));
     if (k >= 1) continue;
-    if (f.land) {
-      c.globalAlpha = 1 - k;
-      c.fillStyle = '#ff8f7f';
-      c.fillRect(f.x * px, f.y * px, px, px);
-      continue;
-    }
     const s = Math.max(1, Math.round(px * (1 - k * k)));
     c.globalAlpha = 1 - k * 0.6;
     c.drawImage(f.img, 0, 0, px, px, f.x * px + (px - s) / 2, f.y * px + (px - s) / 2, s, s);
@@ -129,12 +105,14 @@ function render(now) {
 
 export function frame(now) {
   if (!g) return;
-  if (shown !== g.score) {
-    const d = g.score - shown;
-    shown += Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) / 8));
-    if (d < 0) shown = g.score;
-    $('bScore').textContent = shown.toLocaleString('es-MX');
-  } else if (!shown) $('bScore').textContent = '0';
+  const goal = tally();
+  if (shown !== goal) {
+    const d = goal - shown;
+    shown = d < 0 ? goal : shown + Math.max(1, Math.ceil(d / 8));
+  }
+  const text = shown.toLocaleString('es-MX');
+  $('bScore').dataset.unit = !opts.endure ? '' : shown === 1 ? 'pieza' : 'piezas';
+  if ($('bScore').textContent !== text) $('bScore').textContent = text;
   if (dirty || fx.length) {
     dirty = false;
     fx = fx.filter((f) => now - f.at < f.ms);
@@ -207,7 +185,6 @@ function drop(i, at) {
   const p = g.tray[i];
   const r = g.place(i, at.x, at.y);
   if (!r) return;
-  unanswered = 0;
   play('drop');
   buzz(r.n ? 40 : 12);
   if (r.n) {
@@ -221,12 +198,11 @@ function drop(i, at) {
     const text = [`+${r.points}`];
     if (r.n > 1) text.push(`${r.n} líneas`);
     if (r.combo > 1) text.push(`Combo x${r.combo}`);
-    if (opts.endure) text.push(r.n === 1 ? 'Mandas una piedra' : `Mandas ${r.n} piedras`);
     if (r.perfect) text.push('¡Tablero limpio!');
     toast(text.join('\n'));
   }
   dirty = true;
-  opts.onPlace?.(r.n);
+  opts.onPlace?.();
   if (g.over) finish();
 }
 
