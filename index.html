@@ -13,7 +13,7 @@
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '15';
+window.VERSION = '16';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,7 +24,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 
@@ -61,7 +61,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button>
   </div>
   <div id="lobbyRules" class="kinds small" role="group" aria-label="Cómo se gana">
-    <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button>
+    <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button><button data-rule="mixto">Combinado</button>
   </div>
   <p id="ruleNote" class="note"></p>
   <ul id="players"></ul>
@@ -135,6 +135,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=15"></script>
+<script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>

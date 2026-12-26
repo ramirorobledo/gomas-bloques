@@ -1,10 +1,10 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=15';
+import { RelayHost, RelayGuest } from './relay.js?v=16';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 5;
+const VERSION = 6;
 export const MOVE_SECONDS = 10;    // Más aguante: tiempo para poner cada pieza
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 20000;     // sin señales = se fue
@@ -117,7 +117,7 @@ export class HostRoom extends Room {
     this.players = [{ id: 'host', name: this.name, wins: 0, alive: false, conn: null }];
     this.playing = false;
     this.kind = 'clasico';
-    this.rule = 'puntos';   // Blast: 'puntos' o 'aguante'
+    this.rule = 'puntos';   // Blast: 'puntos', 'aguante' o 'mixto' (aguante con piezas)
     this.round = 0;
     this.out = new Set();       // ya perdieron en esta partida
     this.entered = new Map();   // quienes han jugado esta partida y sus puntos
@@ -226,7 +226,7 @@ export class HostRoom extends Room {
     if (this.lastCheck && now - this.lastCheck > PING_MS * 3) for (const p of this.players) p.seen = p.movedAt = now;
     this.lastCheck = now;
     // Cada celular lleva su reloj; esto saca a quien se quedó sin responder.
-    if (this.playing && this.kind === 'blast' && !this.byPoints()) {
+    if (this.playing && this.endures()) {
       for (const p of [...this.players]) if (p.alive && now - p.movedAt > (MOVE_SECONDS + 6) * 1000) this.handle(p, { t: 'ko', round: this.round });
     }
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
@@ -258,6 +258,9 @@ export class HostRoom extends Room {
   deliver(m, except) { for (const p of [...this.players]) if (p !== except) this.to(p, m); }
 
   byPoints() { return this.kind === 'blast' && this.rule === 'puntos'; }
+  endures() { return this.kind === 'blast' && this.rule === 'aguante'; }
+  // Modalidades en que se compara una cuenta: puntos o piezas
+  counts() { return this.kind === 'blast' && this.rule !== 'aguante'; }
 
   lobby() { this.deliver(this.lobbyMsg()); }
 
@@ -298,7 +301,7 @@ export class HostRoom extends Room {
       p.movedAt = Date.now();
       this.entered.set(p.id, p.score);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
-      if (this.byPoints()) this.finish();
+      if (this.counts()) this.finish();
     } else if (m.t === 'attack' && this.kind === 'clasico') {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);
@@ -319,8 +322,8 @@ export class HostRoom extends Room {
     if (alive.length > 1) return;
     let winner = alive[0];
     // En Clásico y en Más aguante gana el último que quede.
-    if (this.byPoints()) {
-      // Gana quien haga más puntos. Si solo queda uno y ya va arriba, no hay que esperar.
+    if (this.counts()) {
+      // Gana la cuenta mayor. Si solo queda uno y ya va arriba, no hay que esperar.
       const all = this.players.filter((p) => p.inRound).sort((a, b) => b.score - a.score);
       const top = all.length === 1 || all[0]?.score > all[1]?.score ? all[0] : null;
       if (winner && winner !== top) return;
@@ -333,7 +336,7 @@ export class HostRoom extends Room {
       page.set('bloques.ganadas', this.wins);
     }
     this.lobby();
-    const scores = this.byPoints() ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
+    const scores = this.counts() ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
     this.deliver({ t: 'end', winner: winner?.id ?? null, scores, round: this.round });
   }
 

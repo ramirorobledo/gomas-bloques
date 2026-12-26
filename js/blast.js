@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=15';
-import { drawTile, fit, COLORS } from './draw.js?v=15';
-import { play, buzz, unlock } from './sound.js?v=15';
+import { BlastGame, N } from './blast-engine.js?v=16';
+import { drawTile, fit, COLORS } from './draw.js?v=16';
+import { play, buzz, unlock } from './sound.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -47,6 +47,8 @@ export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
 export function halt() { playing = false; cancelDrag(); dirty = true; }
 export const game = () => g;
+// Lo que se compara con los demás: puntos o, en Combinado, piezas puestas
+export const tally = () => (opts.pieces ? g.placed : g.score);
 
 export function toast(text) {
   const t = $('bToast');
@@ -122,7 +124,8 @@ export function frame(now) {
     renderClock();
     if (playing && Date.now() >= moveAt) finish('time');
   }
-  const goal = g.score;
+  const goal = tally();
+  $('bScore').dataset.unit = !opts.pieces ? '' : shown === 1 ? 'pieza' : 'piezas';
   if (shown !== goal) {
     const d = goal - shown;
     shown = d < 0 ? goal : shown + Math.max(1, Math.ceil(d / 8));
@@ -211,9 +214,9 @@ function drop(i, at) {
       drawTile(fit(img, px, px), t, 0, 0, px);
       fx.push({ x, y, img, at: now + (Math.abs(x - at.x) + Math.abs(y - at.y)) * 22, ms: 260 });
     }
-    const text = opts.endure ? [] : [`+${r.points}`];
+    const text = opts.endure || opts.pieces ? [] : [`+${r.points}`];
     if (r.n > 1) text.push(`${r.n} líneas`);
-    if (r.combo > 1) text.push(opts.endure ? '' : `Combo x${r.combo}`);
+    if (r.combo > 1) text.push(opts.endure || opts.pieces ? '' : `Combo x${r.combo}`);
     if (r.perfect) text.push('¡Tablero limpio!');
     if (text.some(Boolean)) toast(text.filter(Boolean).join('\n'));
   }

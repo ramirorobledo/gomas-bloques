@@ -135,7 +135,8 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 .kinds button[aria-pressed="true"] { background: var(--crema); color: var(--cobalto); }
 .kinds button:disabled { cursor: default; }
 
-.kinds.small button { min-height: 2.4rem; font-size: 1rem; }
+.kinds.small { grid-template-columns: repeat(3, 1fr); }
+.kinds.small button { padding: 0 .2rem; min-height: 2.4rem; font-size: 1rem; }
 #ruleNote { font-size: .9rem; margin-top: -.4rem; }
 
 /* Blast */
@@ -169,6 +170,8 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 #blast.table #bRivals .rival p { margin: 0; font-size: .85rem; min-width: 0; color: var(--crema); }
 #blast.table #bRivals .rival b { font-size: 1rem; flex: none; }
 #blast.table #bRivals .rival.out { opacity: .55; }
+#bScore::after { content: attr(data-unit); font-size: 1.1rem; margin-left: .3rem; color: var(--suave); }
+#bScore[data-unit=""]::after { margin: 0; }
 /* Más aguante: sin marcador; el número es el tiempo para poner la pieza */
 #bClock { display: none; min-width: 2ch; text-align: center; font: 400 2.9rem/1 var(--titulo); font-variant-numeric: tabular-nums; color: var(--sol); }
 #blast.endure #bClock { display: block; }
