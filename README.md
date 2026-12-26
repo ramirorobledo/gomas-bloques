@@ -11,7 +11,7 @@ Juego de bloques para celular y tableta, solo o contra amigos: hasta 4 en Clási
 Hay dos juegos, y quien crea la sala elige cuál:
 
 - **Clásico:** las piezas caen. Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
-- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de tres formas: *más puntos*, jugando hasta que ya no quepan piezas, *más aguante*, donde sale quien ya no puede poner piezas o tarda más de 10 segundos, y gana el último que quede, o *combinado*, sin reloj, donde gana el último si ya puso más piezas que todos.
+- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de tres formas: *más puntos*, jugando hasta que ya no quepan piezas, *más aguante*, donde sale quien ya no puede poner piezas o tarda más de 10 segundos, y gana el último que quede, o *combinado*, sin reloj, donde gana el último si ya rebasó a todos en puntos.
 
 ## Cómo está hecho
 

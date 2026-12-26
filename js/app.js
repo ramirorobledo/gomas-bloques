@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=16';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=16';
-import * as draw from './draw.js?v=16';
-import * as blast from './blast.js?v=16';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=16';
+import { Game, HIDDEN, W } from './engine.js?v=17';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=17';
+import * as draw from './draw.js?v=17';
+import * as blast from './blast.js?v=17';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=17';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -25,7 +25,7 @@ let kind = load('bloques.juego') === 'blast' ? 'blast' : 'clasico';
 const RULES = {
   puntos: 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.',
   aguante: `Sale quien ya no puede poner piezas o tarda más de ${MOVE_SECONDS} segundos. Gana el último que quede.`,
-  mixto: 'Sale quien ya no puede poner piezas. Gana el último, si ya puso más piezas que todos.',
+  mixto: 'Sale quien ya no puede poner piezas. Gana el último, si ya rebasó a todos en puntos.',
 };
 const cleanRule = (r) => (Object.hasOwn(RULES, r) ? r : 'puntos');
 let rule = cleanRule(load('bloques.regla'));
@@ -312,7 +312,7 @@ function startBlast(seed, late) {
   if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
   blastSeed = seed;
   $('blast').classList.toggle('endure', mode === 'versus' && rule === 'aguante');
-  blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', pieces: mode === 'versus' && rule === 'mixto',
+  blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante',
     limit: mode === 'versus' && rule === 'aguante' ? MOVE_SECONDS : 0, moveAt: saved && saved.seed === seed ? saved.moveAt : 0, onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
@@ -328,7 +328,7 @@ let blastSeed = 0;
 function sendBlast() {
   if (mode !== 'versus') return;
   save('bloques.partida', JSON.stringify({ seed: blastSeed, moveAt: blast.deadline(), state: blast.game().save() }));
-  room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.tally(), round });
+  room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
 }
 
 function blastOver(why) {
@@ -482,7 +482,7 @@ function renderEnd() {
   for (const p of [...players].sort((a, b) => (b.id === lastWinner) - (a.id === lastWinner) || (endScores ? (endScores[b.id] || 0) - (endScores[a.id] || 0) : 0) || b.wins - a.wins)) {
     const li = el('li');
     const won = `${p.wins} ${p.wins === 1 ? 'ganada' : 'ganadas'}`;
-    li.append(el('b', p.name), el('span', endScores ? `${(endScores[p.id] || 0).toLocaleString('es-MX')} ${rule === 'mixto' ? 'piezas' : 'pts'} · ${won}` : won));
+    li.append(el('b', p.name), el('span', endScores ? `${(endScores[p.id] || 0).toLocaleString('es-MX')} pts · ${won}` : won));
     ul.append(li);
   }
   ul.classList.toggle('many', players.length > 5);
@@ -565,7 +565,7 @@ const showPoints = (r) => { r.pts.textContent = (r.score || 0).toLocaleString('e
 function renderPlaces() {
   const list = Object.values(boards);
   if (mode !== 'versus' || list.length < 2 || !blast.game()) return;
-  const mine = blast.tally();
+  const mine = blast.game().score;
   const place = 1 + list.filter((r) => r.score > mine).length;
   const alive = list.filter((r) => !r.dead).length + (blast.game().over ? 0 : 1);
   setStatus(rule === 'puntos' ? `Vas en ${place}.º de ${list.length + 1}` : `Quedan ${alive} de ${list.length + 1}`);
@@ -622,7 +622,7 @@ function frame(now) {
   last = now;
   if (screen === 'blast') {
     blast.frame(now);
-    const mine = `${blast.game() && blast.tally()},${blast.game()?.over}`;
+    const mine = `${blast.game()?.score},${blast.game()?.over}`;
     if (mine !== lastMine || Object.values(boards).some((r) => r.dirty)) { lastMine = mine; renderPlaces(); }
     for (const r of Object.values(boards)) if (r.dirty) {
       r.dirty = false;
