@@ -1,6 +1,6 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=17';
+import { RelayHost, RelayGuest } from './relay.js?v=18';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';

@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=17';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=17';
-import * as draw from './draw.js?v=17';
-import * as blast from './blast.js?v=17';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=17';
+import { Game, HIDDEN, W } from './engine.js?v=18';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=18';
+import * as draw from './draw.js?v=18';
+import * as blast from './blast.js?v=18';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -66,6 +66,8 @@ function renderHome() {
   draw.drawTitle($('title'), Math.min(innerWidth - 48, 368));
   renderVersion();
   renderKind();
+  $('homeRules').hidden = $('homeNote').hidden = kind !== 'blast';
+  $('homeNote').textContent = soloRule() === 'aguante' ? `Solo: tienes ${MOVE_SECONDS} segundos para poner cada pieza.` : 'Solo: juegas sin reloj, hasta que ya no quepan piezas.';
   const best = +load(recordKey());
   $('best').textContent = best ? `Tu récord jugando solo: ${best.toLocaleString('es-MX')}` : '';
 }
@@ -84,11 +86,13 @@ const closePanel = () => { $('panel').hidden = true; };
 
 /* ---------- Clásico o Blast ---------- */
 
-const recordKey = () => (kind === 'blast' ? 'bloques.record.blast' : 'bloques.record');
+// Combinado necesita rivales: jugando solo cuenta como Más puntos
+const soloRule = () => (rule === 'aguante' ? 'aguante' : 'puntos');
+const recordKey = () => (kind !== 'blast' ? 'bloques.record' : soloRule() === 'aguante' ? 'bloques.record.blast.aguante' : 'bloques.record.blast');
 
 function renderKind() {
   for (const b of document.querySelectorAll('.kinds button')) {
-    b.setAttribute('aria-pressed', b.dataset.kind ? b.dataset.kind === kind : b.dataset.rule === rule);
+    b.setAttribute('aria-pressed', b.dataset.kind ? b.dataset.kind === kind : b.dataset.rule === (room ? rule : soloRule()));
     b.disabled = !!room && (!room.isHost || (!!b.dataset.kind && players.length > MAX_PLAYERS[b.dataset.kind]));
   }
 }
@@ -311,9 +315,11 @@ function startBlast(seed, late) {
   let saved = null;
   if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
   blastSeed = seed;
-  $('blast').classList.toggle('endure', mode === 'versus' && rule === 'aguante');
+  const timed = rule === 'aguante';
+  $('blast').classList.toggle('timed', timed);
+  $('blast').classList.toggle('endure', mode === 'versus' && timed);
   blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante',
-    limit: mode === 'versus' && rule === 'aguante' ? MOVE_SECONDS : 0, moveAt: saved && saved.seed === seed ? saved.moveAt : 0, onPlace: sendBlast, onOver: blastOver });
+    limit: timed ? MOVE_SECONDS : 0, moveAt: saved && saved.seed === seed ? saved.moveAt : 0, onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
   show('blast');
@@ -341,7 +347,7 @@ function blastOver(why) {
     room?.send({ t: 'ko', round });
     return;
   }
-  soloEnd(g.score, `${g.lines} ${g.lines === 1 ? 'línea' : 'líneas'}`);
+  soloEnd(g.score, `${why === 'time' ? 'Se te acabó el tiempo' : 'Ya no caben piezas'}. ${g.lines} ${g.lines === 1 ? 'línea' : 'líneas'}.`);
 }
 
 function countdown() {
@@ -375,7 +381,7 @@ function stopGame() {
 function setStatus(t) { $('status').textContent = $('bStatus').textContent = t; }
 
 function renderStatus() {
-  if (mode === 'solo') return setStatus(kind === 'blast' ? 'Blast' : 'Clásico');
+  if (mode === 'solo') return setStatus(kind !== 'blast' ? 'Clásico' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
   const rivals = players.filter((p) => p.id !== room.id);
   const me = players.find((p) => p.id === room.id);
   setStatus(rivals.length === 1 && me ? `Tú ${me.wins} – ${rivals[0].wins} ${rivals[0].name}` : 'Todos contra todos');

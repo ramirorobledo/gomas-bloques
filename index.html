@@ -13,7 +13,7 @@
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '17';
+window.VERSION = '18';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,7 +24,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 
@@ -36,6 +36,10 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
   <div class="kinds" role="group" aria-label="Juego">
     <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button>
   </div>
+  <div id="homeRules" class="kinds small two" role="group" aria-label="Modalidad de Blast">
+    <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button>
+  </div>
+  <p id="homeNote" class="note"></p>
   <div class="stack">
     <button id="create" class="btn main">Crear sala</button>
     <form id="joinForm" class="join">
@@ -135,6 +139,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=17"></script>
+<script type="module" src="js/app.js?v=18"></script>
 </body>
 </html>
