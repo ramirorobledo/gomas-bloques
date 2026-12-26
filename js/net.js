@@ -1,6 +1,6 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=9';
+import { RelayHost, RelayGuest } from './relay.js?v=10';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -32,12 +32,13 @@ export const wasHosting = () => !!page.get('bloques.anfitrion');
 export const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Jugador';
 
-// Cada celular conserva su código de sala: la liga que mandes al grupo sigue sirviendo.
+// Cada sala nueva lleva código nuevo; solo se conserva si la página se recargó.
 function ownRoom() {
-  let r = store.get('bloques.sala');
-  if (!r || !/^[A-Z]{4}$/.test(r.code)) {
+  let r = page.get('bloques.sala');
+  if (!wasHosting() || !/^[A-Z]{4}$/.test(r?.code)) {
     r = { code: randomText(4, ALPHABET), token: newId() };
-    store.set('bloques.sala', r);
+    page.set('bloques.sala', r);
+    page.set('bloques.ganadas', {});
   }
   return r;
 }
@@ -340,6 +341,7 @@ export class GuestRoom extends Room {
   constructor(name, code, on) {
     super(name, on);
     this.isHost = false;
+    page.set('bloques.anfitrion', false);
     this.code = cleanCode(code);
     this.round = 0;
     // Por celular: quien cierra la página y vuelve a abrir la liga es la misma persona

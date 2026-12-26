@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=9';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=9';
-import * as draw from './draw.js?v=9';
-import * as blast from './blast.js?v=9';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=9';
+import { Game, HIDDEN, W } from './engine.js?v=10';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=10';
+import * as draw from './draw.js?v=10';
+import * as blast from './blast.js?v=10';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -215,7 +215,7 @@ function onNet(m) {
       if (ingame) setStatus('Reconectando…');
       else {
         room.note = m.again ? 'Se cortó la conexión. Reconectando…'
-          : m.why === 'absent' ? `La sala ${room.code} no está abierta. Quien la creó debe tenerla en pantalla. Sigo buscando…`
+          : m.why === 'absent' ? `La sala ${room.code} no está abierta. Quien la creó debe tenerla en pantalla; si ya hizo otra, pídele la liga nueva.`
             : 'Encontré la sala, pero no logro conectar. Quien la creó debe tenerla en pantalla. Sigo intentando…';
         renderLobby();
       }

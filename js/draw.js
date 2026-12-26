@@ -1,6 +1,6 @@
 // Dibujo de los azulejos. Cada pieza tiene color y motivo propios, para que
 // también se distingan sin depender del color.
-import { W, HIDDEN, SHAPES } from './engine.js?v=9';
+import { W, HIDDEN, SHAPES } from './engine.js?v=10';
 
 export const COLORS = {
   I: ['#2fc3bd', '#0d6f74', '#c9f5ee'],
