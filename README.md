@@ -15,11 +15,11 @@ Hay dos juegos, y quien crea la sala elige cuál:
 
 ## Cómo está hecho
 
-Página estática, sin instalación ni compilación. Los celulares se conectan directo entre sí (WebRTC); el servicio gratuito de PeerJS solo los presenta.
+Página estática, sin instalación ni compilación. Los celulares se conectan directo entre sí (WebRTC); el servicio gratuito de PeerJS solo los presenta. Si una red no permite la conexión directa, los mensajes (apodos y tableros) pasan, cifrados con una clave que sale del código de la sala, por servicios públicos y gratuitos de MQTT; no es un canal para información privada.
 
 - `js/engine.js`: reglas del juego
 - `js/blast-engine.js`, `js/blast.js`: reglas y pantalla de Blast
-- `js/net.js`: salas y conexión
+- `js/net.js`, `js/relay.js`: salas, conexión directa y respaldo
 - `js/app.js`: pantallas y controles
 - `js/draw.js`, `js/sound.js`: dibujo y sonido
 

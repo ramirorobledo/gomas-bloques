@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=8';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=8';
-import * as draw from './draw.js?v=8';
-import * as blast from './blast.js?v=8';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=8';
+import { Game, HIDDEN, W } from './engine.js?v=9';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=9';
+import * as draw from './draw.js?v=9';
+import * as blast from './blast.js?v=9';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -160,7 +160,7 @@ function renderLobby() {
   $('lobbyMsg').textContent = room.note
     || (room.isHost
       ? others < 1 ? 'Deja esta pantalla abierta mientras entran.' : `Ya pueden empezar. Caben hasta ${MAX_PLAYERS[kind]}.`
-      : room.playing ? 'Hay una partida en curso. Entras en la siguiente.' : `Ya estás dentro. ${players[0]?.name || 'El anfitrión'} inicia la partida.`);
+      : room.playing ? 'Hay una partida en curso. Entras en la siguiente.' : `Ya estás dentro. ${players[0]?.name || 'El anfitrión'} inicia la partida.${room.relayed ? ' (Conexión de respaldo.)' : ''}`);
 }
 
 function leaveRoom() {

@@ -1,10 +1,13 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
+import { RelayHost, RelayGuest } from './relay.js?v=9';
+
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const VERSION = 4;
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 20000;     // sin señales = se fue
+const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo
 const TRY_MS = 9000;          // lo que se espera a que abra una conexión
 const PING_MS = 2000;
 const RETRY_MS = 2500;
@@ -68,6 +71,7 @@ class Room {
 
   // Al volver de WhatsApp el navegador pudo haber cortado la señal: se rehace.
   wake() {
+    this.wakeRelay?.();
     const p = this.peer;
     if (!p || p.destroyed) return;
     if (!p.disconnected) p.disconnect();
@@ -92,6 +96,8 @@ class Room {
     clearTimeout(this.reTimer);
     clearTimeout(this.retryTimer);
     clearTimeout(this.openTimer);
+    clearTimeout(this.relayTimer);
+    this.relay?.close();
     // un respiro para que alcance a salir la despedida
     const p = this.peer;
     setTimeout(() => p?.destroy(), 150);
@@ -118,8 +124,11 @@ export class HostRoom extends Room {
     this.freshAt = Date.now();
     page.set('bloques.anfitrion', true);
     this.timer = setInterval(() => this.check(), PING_MS);
+    this.relay = new RelayHost(code, (link) => this.accept(link));
     this.open();
   }
+
+  wakeRelay() { this.relay?.wake(); }
 
   open() {
     if (this.closed) return;
@@ -215,6 +224,9 @@ export class HostRoom extends Room {
     this.lastCheck = now;
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
+    // Por el respaldo se puede perder un aviso: cada tanto se repite cómo va la sala
+    this.beats = (this.beats || 0) + 1;
+    if (this.beats % 4 === 0) for (const p of this.players) if (p.conn?.relayed) this.to(p, this.lobbyMsg());
     // En la sala se renueva la señal de vez en cuando, por si se cortó sin avisar
     if (!this.playing && !document.hidden && now - this.freshAt > 45000) { this.freshAt = now; this.wake(); }
   }
@@ -240,9 +252,11 @@ export class HostRoom extends Room {
 
   byPoints() { return this.kind === 'blast' && this.rule === 'puntos'; }
 
-  lobby() {
+  lobby() { this.deliver(this.lobbyMsg()); }
+
+  lobbyMsg() {
     const players = this.players.map(({ id, name, wins, alive }) => ({ id, name, wins, alive }));
-    this.deliver({ t: 'lobby', players, playing: this.playing, round: this.round, kind: this.kind, rule: this.rule });
+    return { t: 'lobby', players, playing: this.playing, round: this.round, kind: this.kind, rule: this.rule };
   }
 
   setKind(kind, rule) {
@@ -268,6 +282,7 @@ export class HostRoom extends Room {
   send(m) { this.handle(this.players[0], m); }
 
   handle(p, m) {
+    if (m.t === 'ping' && m.ko) m = { t: 'ko', round: m.ko };
     if (!this.playing || m.round !== this.round || !p.alive) return;
     if (m.t === 'state') {
       const blast = this.kind === 'blast';
@@ -338,6 +353,7 @@ export class GuestRoom extends Room {
   open() {
     if (this.closed) return;
     const peer = new Peer(peerOptions());
+    this.startRelay();
     this.peer = peer;
     peer.on('open', () => { if (this.peer === peer && !this.conn?.open) this.connect(); });
     peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) this.reconnect(); });
@@ -352,6 +368,30 @@ export class GuestRoom extends Room {
     });
   }
 
+  startRelay() {
+    if (this.relay || this.relayTimer) return;
+    this.relayTimer = setTimeout(() => {
+      this.relayTimer = 0;
+      if (this.closed || this.conn?.open) return;
+      const relay = new RelayGuest(this.code, (link) => {
+        if (this.closed || this.relay !== relay || this.conn?.open) return link.close();
+        this.adopt(link);
+        this.greet(link);
+      });
+      this.relay = relay;
+    }, RELAY_MS);
+  }
+
+  stopRelay() {
+    clearTimeout(this.relayTimer);
+    this.relayTimer = 0;
+    this.relay?.close();
+    this.relay = null;
+  }
+
+  // Tras dormirse el celular, por el respaldo se vuelve a saludar para ponerse al día
+  wakeRelay() { if (this.conn?.relayed) this.lost(); }
+
   retry(ms = RETRY_MS) {
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => {
@@ -361,13 +401,9 @@ export class GuestRoom extends Room {
 
   connect() {
     if (this.closed || !this.peer || this.peer.destroyed || this.peer.disconnected) return;
-    clearTimeout(this.openTimer);
-    const old = this.conn;
-    this.conn = null;
-    old?.close();
     const conn = this.peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
     if (!conn) return this.retry();
-    this.conn = conn;
+    this.adopt(conn);
     this.openTimer = setTimeout(() => {
       if (this.conn !== conn || conn.open) return;
       // Se empieza de cero: la señal pudo haberse quedado muerta
@@ -380,10 +416,24 @@ export class GuestRoom extends Room {
     }, TRY_MS);
     conn.on('open', () => {
       if (this.conn !== conn) return;
-      clearTimeout(this.openTimer);
-      this.seen = Date.now();
-      conn.send({ t: 'hello', v: VERSION, id: this.id, page: PAGE, round: this.round, name: this.name });
+      this.stopRelay();
+      this.greet(conn);
     });
+  }
+
+  greet(conn) {
+    clearTimeout(this.openTimer);
+    clearTimeout(this.retryTimer);
+    this.seen = Date.now();
+    this.relayed = !!conn.relayed;
+    conn.send({ t: 'hello', v: VERSION, id: this.id, page: PAGE, round: this.round, name: this.name });
+  }
+
+  adopt(conn) {
+    clearTimeout(this.openTimer);
+    const old = this.conn;
+    this.conn = conn;
+    old?.close();
     conn.on('data', (m) => {
       if (this.conn !== conn || !m || typeof m !== 'object') return;
       this.seen = Date.now();
@@ -398,7 +448,11 @@ export class GuestRoom extends Room {
 
   lost() {
     if (this.closed) return;
+    const old = this.conn;
     this.conn = null;
+    old?.close();
+    this.stopRelay();
+    this.startRelay();
     this.emit({ t: 'searching', again: true });
     this.retry(500);
   }
@@ -413,11 +467,14 @@ export class GuestRoom extends Room {
     const now = Date.now();
     if (this.lastCheck && now - this.lastCheck > PING_MS * 3) this.seen = now;
     this.lastCheck = now;
-    if (now - this.seen > SILENCE_MS) { const c = this.conn; this.lost(); c.close(); return; }
-    this.conn.send({ t: 'ping' });
+    if (now - this.seen > SILENCE_MS) return this.lost();
+    this.conn.send({ t: 'ping', ko: this.koRound });
   }
 
-  send(m) { if (this.conn?.open) this.conn.send(m); }
+  send(m) {
+    if (m.t === 'ko') this.koRound = m.round;
+    if (this.conn?.open) this.conn.send(m);
+  }
 
   leave() {
     this.send({ t: 'bye' });
