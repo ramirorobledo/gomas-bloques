@@ -1,5 +1,5 @@
 // Reglas de Blast: tablero de 8×8, tres piezas a elegir, se limpian filas y columnas.
-import { rng } from './engine.js?v=12';
+import { rng } from './engine.js?v=13';
 
 export const N = 8;
 export const STREAK_MOVES = 3;   // jugadas que aguanta el combo sin limpiar
@@ -33,7 +33,6 @@ export class BlastGame {
     this.grid = Array.from({ length: N }, () => new Array(N).fill(''));
     this.deals = 0;
     this.score = 0;
-    this.placed = 0;
     this.lines = 0;
     this.combo = 0;
     this.idle = 0;
@@ -89,7 +88,6 @@ export class BlastGame {
     const { rows, cols } = this.linesWith(p, x, y);
     for (const [cx, cy] of p.cells) this.grid[y + cy][x + cx] = p.t;
     this.tray[i] = null;
-    this.placed++;
 
     const n = rows.length + cols.length;
     const cleared = [];
@@ -115,8 +113,8 @@ export class BlastGame {
 
   // Para retomar la partida si se recarga la página
   save() {
-    const { grid, deals, score, placed, lines, combo, idle, over } = this;
-    return { grid, deals, score, placed, lines, combo, idle, over, tray: this.tray.map((p) => PIECES.indexOf(p)) };
+    const { grid, deals, score, lines, combo, idle, over } = this;
+    return { grid, deals, score, lines, combo, idle, over, tray: this.tray.map((p) => PIECES.indexOf(p)) };
   }
   restore(s) { Object.assign(this, s, { tray: s.tray.map((i) => PIECES[i] || null) }); }
 

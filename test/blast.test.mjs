@@ -60,7 +60,7 @@ test('guardar y retomar conserva la partida', () => {
   const g = new BlastGame({ seed: 3 }), h = new BlastGame({ seed: 3 });
   for (let y = 0, d = 0; y < N && !d; y++) for (let x = 0; x < N && !d; x++) d = !!g.place(0, x, y);
   h.restore(JSON.parse(JSON.stringify(g.save())));
-  assert.equal(h.placed, 1);
+  assert.equal(h.score, g.score);
   assert.deepEqual(h.tray, g.tray);
   assert.equal(h.snapshot(), g.snapshot());
 });

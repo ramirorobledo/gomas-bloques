@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=12';
-import { drawTile, fit, COLORS } from './draw.js?v=12';
-import { play, buzz, unlock } from './sound.js?v=12';
+import { BlastGame, N } from './blast-engine.js?v=13';
+import { drawTile, fit, COLORS } from './draw.js?v=13';
+import { play, buzz, unlock } from './sound.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -32,8 +32,6 @@ export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
 export function halt() { playing = false; cancelDrag(); dirty = true; }
 export const game = () => g;
-// Lo que decide la partida: puntos, o piezas colocadas en Más aguante
-export const tally = () => (opts.endure ? g.placed : g.score);
 
 export function toast(text) {
   const t = $('bToast');
@@ -105,13 +103,12 @@ function render(now) {
 
 export function frame(now) {
   if (!g) return;
-  const goal = tally();
+  const goal = g.score;
   if (shown !== goal) {
     const d = goal - shown;
     shown = d < 0 ? goal : shown + Math.max(1, Math.ceil(d / 8));
   }
   const text = shown.toLocaleString('es-MX');
-  $('bScore').dataset.unit = !opts.endure ? '' : shown === 1 ? 'pieza' : 'piezas';
   if ($('bScore').textContent !== text) $('bScore').textContent = text;
   if (dirty || fx.length) {
     dirty = false;
@@ -195,11 +192,11 @@ function drop(i, at) {
       drawTile(fit(img, px, px), t, 0, 0, px);
       fx.push({ x, y, img, at: now + (Math.abs(x - at.x) + Math.abs(y - at.y)) * 22, ms: 260 });
     }
-    const text = [`+${r.points}`];
+    const text = opts.endure ? [] : [`+${r.points}`];
     if (r.n > 1) text.push(`${r.n} líneas`);
-    if (r.combo > 1) text.push(`Combo x${r.combo}`);
+    if (r.combo > 1) text.push(opts.endure ? '' : `Combo x${r.combo}`);
     if (r.perfect) text.push('¡Tablero limpio!');
-    toast(text.join('\n'));
+    if (text.some(Boolean)) toast(text.filter(Boolean).join('\n'));
   }
   dirty = true;
   opts.onPlace?.();

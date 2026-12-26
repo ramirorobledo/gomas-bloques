@@ -1,6 +1,6 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=12';
+import { RelayHost, RelayGuest } from './relay.js?v=13';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -291,7 +291,7 @@ export class HostRoom extends Room {
       p.score = Math.max(0, Math.floor(+m.s) || 0);
       this.entered.set(p.id, p.score);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
-      if (blast) this.finish();
+      if (this.byPoints()) this.finish();
     } else if (m.t === 'attack' && this.kind === 'clasico') {
       const n = Math.min(20, Math.floor(+m.n)) || 0;
       const rivals = this.players.filter((q) => q !== p && q.alive);
@@ -311,9 +311,9 @@ export class HostRoom extends Room {
     const alive = this.players.filter((p) => p.alive);
     if (alive.length > 1) return;
     let winner = alive[0];
-    if (this.kind === 'blast') {
-      // La cuenta son puntos o, en Más aguante, piezas colocadas. Si solo queda uno y ya
-      // va arriba, gana; si va abajo sigue jugando, para que no gane quien deja de jugar.
+    // En Clásico y en Más aguante gana el último que quede.
+    if (this.byPoints()) {
+      // Gana quien haga más puntos. Si solo queda uno y ya va arriba, no hay que esperar.
       const all = this.players.filter((p) => p.inRound).sort((a, b) => b.score - a.score);
       const top = all.length === 1 || all[0]?.score > all[1]?.score ? all[0] : null;
       if (winner && winner !== top) return;
@@ -326,7 +326,7 @@ export class HostRoom extends Room {
       page.set('bloques.ganadas', this.wins);
     }
     this.lobby();
-    const scores = this.kind === 'blast' ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
+    const scores = this.byPoints() ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
     this.deliver({ t: 'end', winner: winner?.id ?? null, scores, round: this.round });
   }
 

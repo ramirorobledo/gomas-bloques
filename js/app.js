@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=12';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=12';
-import * as draw from './draw.js?v=12';
-import * as blast from './blast.js?v=12';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=12';
+import { Game, HIDDEN, W } from './engine.js?v=13';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=13';
+import * as draw from './draw.js?v=13';
+import * as blast from './blast.js?v=13';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -148,7 +148,7 @@ function renderLobby() {
   renderKind();
   $('lobbyKinds').hidden = !players.length;
   $('lobbyRules').hidden = $('ruleNote').hidden = !players.length || kind !== 'blast';
-  $('ruleNote').textContent = rule === 'puntos' ? 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.' : 'Quien ya no puede poner piezas sale. Gana el último que siga poniendo.';
+  $('ruleNote').textContent = rule === 'puntos' ? 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.' : 'Quien ya no puede poner piezas sale. Gana el último que quede.';
   const others = players.length - 1;
   $('players').replaceChildren(...players.map((p) => {
     const li = el('li');
@@ -305,6 +305,7 @@ function startBlast(seed, late) {
   let saved = null;
   if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
   blastSeed = seed;
+  $('blast').classList.toggle('endure', mode === 'versus' && rule === 'aguante');
   blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
@@ -320,7 +321,7 @@ let blastSeed = 0;
 function sendBlast() {
   if (mode !== 'versus') return;
   save('bloques.partida', JSON.stringify({ seed: blastSeed, state: blast.game().save() }));
-  room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.tally(), round });
+  room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
 }
 
 function blastOver() {
@@ -474,7 +475,7 @@ function renderEnd() {
   for (const p of [...players].sort((a, b) => (b.id === lastWinner) - (a.id === lastWinner) || (endScores ? (endScores[b.id] || 0) - (endScores[a.id] || 0) : 0) || b.wins - a.wins)) {
     const li = el('li');
     const won = `${p.wins} ${p.wins === 1 ? 'ganada' : 'ganadas'}`;
-    li.append(el('b', p.name), el('span', endScores ? `${(endScores[p.id] || 0).toLocaleString('es-MX')} ${rule === 'aguante' ? 'piezas' : 'pts'} · ${won}` : won));
+    li.append(el('b', p.name), el('span', endScores ? `${(endScores[p.id] || 0).toLocaleString('es-MX')} pts · ${won}` : won));
     ul.append(li);
   }
   ul.classList.toggle('many', players.length > 5);
@@ -557,11 +558,11 @@ const showPoints = (r) => { r.pts.textContent = (r.score || 0).toLocaleString('e
 function renderPlaces() {
   const list = Object.values(boards);
   if (mode !== 'versus' || list.length < 2 || !blast.game()) return;
-  const mine = blast.tally();
+  const mine = blast.game().score;
   const place = 1 + list.filter((r) => r.score > mine).length;
   const alive = list.filter((r) => !r.dead).length + (blast.game().over ? 0 : 1);
   setStatus(rule === 'puntos' ? `Vas en ${place}.º de ${list.length + 1}` : `Quedan ${alive} de ${list.length + 1}`);
-  [...list].sort((a, b) => (rule === 'aguante' ? a.dead - b.dead : 0) || b.score - a.score).forEach((r, i) => { r.node.style.order = i; });
+  [...list].sort((a, b) => (rule === 'aguante' ? a.dead - b.dead : b.score - a.score)).forEach((r, i) => { r.node.style.order = i; });
 }
 
 function layoutBlastRivals() {
@@ -614,7 +615,7 @@ function frame(now) {
   last = now;
   if (screen === 'blast') {
     blast.frame(now);
-    const mine = `${blast.game() && blast.tally()},${blast.game()?.over}`;
+    const mine = `${blast.game()?.score},${blast.game()?.over}`;
     if (mine !== lastMine || Object.values(boards).some((r) => r.dirty)) { lastMine = mine; renderPlaces(); }
     for (const r of Object.values(boards)) if (r.dirty) {
       r.dirty = false;

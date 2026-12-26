@@ -147,8 +147,6 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 }
 #blast header { grid-area: head; }
 #bStatus { font: 400 1.05rem/1.1 var(--titulo); text-align: center; }
-#bScore::after { content: attr(data-unit); font-size: 1.1rem; margin-left: .3rem; color: var(--suave); }
-#bScore[data-unit=""]::after { margin: 0; }
 #bHud { grid-area: hud; display: flex; align-items: center; justify-content: center; gap: 1.25rem; min-width: 0; }
 #bScore { font: 400 2.9rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 #bRivals { display: flex; gap: .6rem; min-width: 0; }
@@ -171,6 +169,10 @@ dd { margin: 0 0 .35rem; font: 400 1.1rem/1.1 var(--titulo); font-variant-numeri
 #blast.table #bRivals .rival p { margin: 0; font-size: .85rem; min-width: 0; color: var(--crema); }
 #blast.table #bRivals .rival b { font-size: 1rem; flex: none; }
 #blast.table #bRivals .rival.out { opacity: .55; }
+/* Más aguante: sin marcador, solo quién sigue */
+#blast.endure #bScore, #blast.endure #bRivals .rival b { display: none; }
+#blast.endure #bRivals:not(.many) p { align-self: center; grid-row: span 2; font-size: 1.1rem; }
+#blast.endure #bRivals .rival.out p { text-decoration: line-through; }
 #bWell { grid-area: well; position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; }
 #bBoard { display: block; border-radius: 6px; box-shadow: 0 0 0 4px var(--linea); }
 #bTray { grid-area: tray; display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; min-height: 0; max-width: 40rem; width: 100%; justify-self: center; }
