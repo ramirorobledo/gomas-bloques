@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=14';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=14';
-import * as draw from './draw.js?v=14';
-import * as blast from './blast.js?v=14';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=14';
+import { Game, HIDDEN, W } from './engine.js?v=15';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=15';
+import * as draw from './draw.js?v=15';
+import * as blast from './blast.js?v=15';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {

@@ -1,11 +1,11 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=14';
+import { RelayHost, RelayGuest } from './relay.js?v=15';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const VERSION = 5;
-export const MOVE_SECONDS = 15;    // Más aguante: tiempo para poner cada pieza
+export const MOVE_SECONDS = 10;    // Más aguante: tiempo para poner cada pieza
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 20000;     // sin señales = se fue
 const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo

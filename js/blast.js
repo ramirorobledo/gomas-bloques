@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=14';
-import { drawTile, fit, COLORS } from './draw.js?v=14';
-import { play, buzz, unlock } from './sound.js?v=14';
+import { BlastGame, N } from './blast-engine.js?v=15';
+import { drawTile, fit, COLORS } from './draw.js?v=15';
+import { play, buzz, unlock } from './sound.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -40,8 +40,8 @@ function renderClock() {
   const c = $('bClock');
   if (c.textContent === String(s)) return;
   c.textContent = s;
-  c.classList.toggle('soon', s <= 5);
-  if (playing && s <= 5 && s > 0) play('tick');
+  c.classList.toggle('soon', s <= 3);
+  if (playing && s <= 3 && s > 0) play('tick');
 }
 export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
