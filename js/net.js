@@ -2,8 +2,8 @@
 // conectan directo a él y él reparte los mensajes y decide quién gana.
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 3;
-export const MAX_PLAYERS = 4;
+const VERSION = 4;
+export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 12000;     // sin señales = se fue
 const PING_MS = 2000;
 const RETRY_MS = 2500;
@@ -134,7 +134,7 @@ export class HostRoom extends Room {
           player.conn = conn;
           if (old && old !== conn) old.close();
         } else {
-          if (this.players.length >= MAX_PLAYERS) return this.reject(conn, 'full');
+          if (this.players.length >= MAX_PLAYERS[this.kind]) return this.reject(conn, 'full');
           player = { id, wins: 0, alive: false, conn };
           this.players.push(player);
         }
@@ -156,7 +156,7 @@ export class HostRoom extends Room {
   }
 
   reject(conn, why) {
-    conn.send({ t: 'reject', why });
+    conn.send({ t: 'reject', why, max: MAX_PLAYERS[this.kind] });
     setTimeout(() => conn.close(), 500);
   }
 
@@ -196,7 +196,7 @@ export class HostRoom extends Room {
   }
 
   setKind(kind, rule) {
-    if (this.playing) return;
+    if (this.playing || this.players.length > MAX_PLAYERS[kind]) return;
     this.kind = kind;
     this.rule = rule;
     this.lobby();
@@ -322,7 +322,7 @@ export class GuestRoom extends Room {
       this.seen = Date.now();
       if (m.t === 'ping') return;
       if (m.t === 'bye') return this.finish('host');
-      if (m.t === 'reject') return this.finish(m.why);
+      if (m.t === 'reject') return this.finish(m.why, m.max);
       this.emit(m);
     });
     conn.on('close', () => { if (this.conn === conn) this.lost(); });
@@ -336,8 +336,8 @@ export class GuestRoom extends Room {
     this.retry(500);
   }
 
-  finish(why) {
-    this.emit({ t: 'closed', why });
+  finish(why, max) {
+    this.emit({ t: 'closed', why, max });
     this.close();
   }
 

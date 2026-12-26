@@ -1,6 +1,6 @@
 # Bloques
 
-Juego de bloques para celular y tableta, solo o contra hasta tres personas más.
+Juego de bloques para celular y tableta, solo o contra amigos: hasta 4 en Clásico y hasta 10 en Blast.
 
 **Jugar:** https://ramirorobledo.github.io/gomas-bloques/
 

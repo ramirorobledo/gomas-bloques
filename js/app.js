@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=6';
-import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=6';
-import * as draw from './draw.js?v=6';
-import * as blast from './blast.js?v=6';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=6';
+import { Game, HIDDEN, W } from './engine.js?v=7';
+import { HostRoom, GuestRoom, cleanCode, cleanName, MAX_PLAYERS } from './net.js?v=7';
+import * as draw from './draw.js?v=7';
+import * as blast from './blast.js?v=7';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -83,7 +83,7 @@ const recordKey = () => (kind === 'blast' ? 'bloques.record.blast' : 'bloques.re
 function renderKind() {
   for (const b of document.querySelectorAll('.kinds button')) {
     b.setAttribute('aria-pressed', b.dataset.kind ? b.dataset.kind === kind : b.dataset.rule === rule);
-    b.disabled = !!room && !room.isHost;
+    b.disabled = !!room && (!room.isHost || (!!b.dataset.kind && players.length > MAX_PLAYERS[b.dataset.kind]));
   }
 }
 for (const b of document.querySelectorAll('.kinds button')) {
@@ -155,10 +155,11 @@ function renderLobby() {
     li.append(el('b', p.name + (p.id === room.id ? ' (tú)' : '')), el('span', p.wins ? `${p.wins} ${p.wins === 1 ? 'ganada' : 'ganadas'}` : ''));
     return li;
   }));
+  $('players').classList.toggle('many', players.length > 4);
   $('start').disabled = others < 1;
   $('lobbyMsg').textContent = room.note
     || (room.isHost
-      ? others < 1 ? 'Deja esta pantalla abierta mientras entran.' : `Ya pueden empezar. Caben hasta ${MAX_PLAYERS}.`
+      ? others < 1 ? 'Deja esta pantalla abierta mientras entran.' : `Ya pueden empezar. Caben hasta ${MAX_PLAYERS[kind]}.`
       : room.playing ? 'Hay una partida en curso. Entras en la siguiente.' : `Ya estás dentro. ${players[0]?.name || 'El anfitrión'} inicia la partida.`);
 }
 
@@ -189,7 +190,7 @@ $('share').onclick = async () => {
 
 const CLOSED = {
   host: ['Se cerró la sala', 'Quien la creó se salió.'],
-  full: ['La sala está llena', `Caben hasta ${MAX_PLAYERS} jugadores.`],
+  full: ['La sala está llena', 'Ya no caben más jugadores.'],
   version: ['Hay una versión nueva', 'Recarguen la página en los dos celulares y vuelvan a entrar.'],
   browser: ['Este navegador no puede jugar en línea', 'Abre la liga en Safari o Chrome.'],
 };
@@ -263,7 +264,8 @@ function onNet(m) {
       if (m.round === round && ingame) endVersus(m.winner, m.scores);
       break;
     case 'closed': {
-      const [t, b] = CLOSED[m.why] || CLOSED.host;
+      const [t, text] = CLOSED[m.why] || CLOSED.host;
+      const b = m.why === 'full' && +m.max ? `Caben hasta ${+m.max} jugadores.` : text;
       stopGame();
       room = null;
       setUrl(null);
@@ -377,6 +379,9 @@ function buildRivals() {
   const box = $(kind === 'blast' ? 'bRivals' : 'rivals');
   box.replaceChildren(...list.map((r) => r.node));
   box.classList.toggle('many', list.length > 1);
+  // Con más de tres rivales no caben los tableros: queda una tabla de puntos
+  $('blast').classList.toggle('table', kind === 'blast' && list.length > 3);
+  if (kind === 'blast') renderPlaces();
   layout();
 }
 
@@ -459,6 +464,7 @@ function renderEnd() {
     li.append(el('b', p.name), el('span', endScores ? `${(endScores[p.id] || 0).toLocaleString('es-MX')} pts · ${won}` : won));
     ul.append(li);
   }
+  ul.classList.toggle('many', players.length > 5);
   const enough = players.length > 1;
   const again = room.isHost
     ? [enough ? 'Revancha' : 'Ya no hay rivales', enough ? () => room.start() : null, 'main']
@@ -534,6 +540,17 @@ function layout() {
 
 const showPoints = (r) => { r.pts.textContent = (r.score || 0).toLocaleString('es-MX'); };
 
+// Lugar en la partida cuando hay varios rivales en Blast
+function renderPlaces() {
+  const list = Object.values(boards);
+  if (mode !== 'versus' || list.length < 2 || !blast.game()) return;
+  const mine = blast.game().score;
+  const place = 1 + list.filter((r) => r.score > mine).length;
+  const alive = list.filter((r) => !r.dead).length + (blast.game().over ? 0 : 1);
+  setStatus(rule === 'puntos' ? `Vas en ${place}.º de ${list.length + 1}` : `Quedan ${alive} de ${list.length + 1}`);
+  [...list].sort((a, b) => (rule === 'aguante' ? a.dead - b.dead : 0) || b.score - a.score).forEach((r, i) => { r.node.style.order = i; });
+}
+
 function layoutBlastRivals() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const r of Object.values(boards)) {
@@ -567,7 +584,7 @@ function render(now) {
 let nextTmp;
 const setText = (id, v) => { v = String(v); if ($(id).textContent !== v) $(id).textContent = v; };
 
-let lastPose = '';
+let lastPose = '', lastMine = '';
 // Medición sencilla para saber si un celular va lento: se ve en la pantalla de inicio
 const stats = { frames: 0, ms: 0, taps: 0, delay: 0 };
 let pressAt = 0;
@@ -584,6 +601,8 @@ function frame(now) {
   last = now;
   if (screen === 'blast') {
     blast.frame(now);
+    const mine = `${blast.game()?.score},${blast.game()?.over}`;
+    if (mine !== lastMine || Object.values(boards).some((r) => r.dirty)) { lastMine = mine; renderPlaces(); }
     for (const r of Object.values(boards)) if (r.dirty) {
       r.dirty = false;
       showPoints(r);
