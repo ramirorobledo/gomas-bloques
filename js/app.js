@@ -1,8 +1,8 @@
-import { Game, HIDDEN, W } from './engine.js?v=13';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS } from './net.js?v=13';
-import * as draw from './draw.js?v=13';
-import * as blast from './blast.js?v=13';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=13';
+import { Game, HIDDEN, W } from './engine.js?v=14';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=14';
+import * as draw from './draw.js?v=14';
+import * as blast from './blast.js?v=14';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -148,7 +148,7 @@ function renderLobby() {
   renderKind();
   $('lobbyKinds').hidden = !players.length;
   $('lobbyRules').hidden = $('ruleNote').hidden = !players.length || kind !== 'blast';
-  $('ruleNote').textContent = rule === 'puntos' ? 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.' : 'Quien ya no puede poner piezas sale. Gana el último que quede.';
+  $('ruleNote').textContent = rule === 'puntos' ? 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.' : `Sale quien ya no puede poner piezas o tarda más de ${MOVE_SECONDS} segundos. Gana el último que quede.`;
   const others = players.length - 1;
   $('players').replaceChildren(...players.map((p) => {
     const li = el('li');
@@ -260,7 +260,7 @@ function onNet(m) {
       if (m.round === round && boards[m.id]) {
         boards[m.id].dead = boards[m.id].dirty = true;
         boards[m.id].node.classList.add('out');
-        if (kind === 'blast') { if (m.id !== room.id) blast.toast(`${boards[m.id].name} se quedó sin lugar`); }
+        if (kind === 'blast') { if (m.id !== room.id) blast.toast(`${boards[m.id].name} ${rule === 'aguante' ? 'quedó fuera' : 'se quedó sin lugar'}`); }
         else if (m.id !== room.id && !game?.over) toast(`${boards[m.id].name} quedó fuera`);
       }
       break;
@@ -306,7 +306,8 @@ function startBlast(seed, late) {
   if (late) { try { saved = JSON.parse(load('bloques.partida')); } catch { /* nada */ } }
   blastSeed = seed;
   $('blast').classList.toggle('endure', mode === 'versus' && rule === 'aguante');
-  blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante', onPlace: sendBlast, onOver: blastOver });
+  blast.start({ seed, saved: saved && saved.seed === seed ? saved.state : null, endure: mode === 'versus' && rule === 'aguante',
+    limit: mode === 'versus' && rule === 'aguante' ? MOVE_SECONDS : 0, moveAt: saved && saved.seed === seed ? saved.moveAt : 0, onPlace: sendBlast, onOver: blastOver });
   buildRivals();
   renderStatus();
   show('blast');
@@ -320,16 +321,16 @@ function startBlast(seed, late) {
 let blastSeed = 0;
 function sendBlast() {
   if (mode !== 'versus') return;
-  save('bloques.partida', JSON.stringify({ seed: blastSeed, state: blast.game().save() }));
+  save('bloques.partida', JSON.stringify({ seed: blastSeed, moveAt: blast.deadline(), state: blast.game().save() }));
   room?.send({ t: 'state', b: blast.game().snapshot(), s: blast.game().score, round });
 }
 
-function blastOver() {
+function blastOver(why) {
   play('ko');
   const g = blast.game();
   if (mode === 'versus') {
     $('bCount').className = 'word';
-    $('bCount').textContent = 'Ya no caben piezas';
+    $('bCount').textContent = why === 'time' ? 'Se te acabó el tiempo' : 'Ya no caben piezas';
     sendBlast();
     room?.send({ t: 'ko', round });
     return;

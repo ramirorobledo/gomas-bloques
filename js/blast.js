@@ -1,7 +1,7 @@
 // Pantalla de Blast: arrastrar piezas de la charola al tablero.
-import { BlastGame, N } from './blast-engine.js?v=13';
-import { drawTile, fit, COLORS } from './draw.js?v=13';
-import { play, buzz, unlock } from './sound.js?v=13';
+import { BlastGame, N } from './blast-engine.js?v=14';
+import { drawTile, fit, COLORS } from './draw.js?v=14';
+import { play, buzz, unlock } from './sound.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const board = $('bBoard'), floater = $('bDrag');
@@ -15,6 +15,7 @@ let drag = null;
 let fx = [];
 let dirty = true;
 let shown = 0;
+let moveAt = 0;          // Más aguante: hasta cuándo puede poner la siguiente pieza
 
 export function start(o) {
   opts = o;
@@ -22,12 +23,26 @@ export function start(o) {
   if (o.saved) { try { g.restore(o.saved); } catch { g = new BlastGame({ seed: o.seed }); } }
   playing = false;
   fx = [];
+  moveAt = 0;
   shown = 0;
   cancelDrag();
   $('bToast').classList.remove('on');
   dirty = true;
 }
-export function go() { playing = true; }
+export function go() {
+  playing = true;
+  if (opts.limit) moveAt = opts.moveAt ? Math.max(opts.moveAt, Date.now() + 4000) : Date.now() + opts.limit * 1000;
+}
+export const deadline = () => moveAt;
+
+function renderClock() {
+  const s = playing && moveAt ? Math.max(0, Math.ceil((moveAt - Date.now()) / 1000)) : opts.limit || 0;
+  const c = $('bClock');
+  if (c.textContent === String(s)) return;
+  c.textContent = s;
+  c.classList.toggle('soon', s <= 5);
+  if (playing && s <= 5 && s > 0) play('tick');
+}
 export function pause(on) { playing = !on; if (on) cancelDrag(); }
 export function stop() { playing = false; cancelDrag(); g = null; }
 export function halt() { playing = false; cancelDrag(); dirty = true; }
@@ -103,6 +118,10 @@ function render(now) {
 
 export function frame(now) {
   if (!g) return;
+  if (opts.limit) {
+    renderClock();
+    if (playing && Date.now() >= moveAt) finish('time');
+  }
   const goal = g.score;
   if (shown !== goal) {
     const d = goal - shown;
@@ -117,9 +136,9 @@ export function frame(now) {
   }
 }
 
-function finish() {
+function finish(why) {
   halt();
-  opts.onOver?.();
+  opts.onOver?.(why);
 }
 
 /* ---------- Arrastre ---------- */
@@ -199,6 +218,7 @@ function drop(i, at) {
     if (text.some(Boolean)) toast(text.filter(Boolean).join('\n'));
   }
   dirty = true;
+  if (opts.limit) moveAt = Date.now() + opts.limit * 1000;
   opts.onPlace?.();
   if (g.over) finish();
 }

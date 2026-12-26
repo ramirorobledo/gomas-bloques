@@ -1,10 +1,11 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=13';
+import { RelayHost, RelayGuest } from './relay.js?v=14';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const VERSION = 5;
+export const MOVE_SECONDS = 15;    // Más aguante: tiempo para poner cada pieza
 export const MAX_PLAYERS = { clasico: 4, blast: 10 };
 const SILENCE_MS = 20000;     // sin señales = se fue
 const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo
@@ -199,6 +200,7 @@ export class HostRoom extends Room {
     const before = this.entered.has(p.id);
     const back = () => {
       p.alive = p.inRound = true;
+      p.movedAt ||= Date.now();
       p.score = this.entered.get(p.id) || 0;
       this.entered.set(p.id, p.score);
     };
@@ -221,8 +223,12 @@ export class HostRoom extends Room {
   check() {
     const now = Date.now();
     // Si este celular estuvo dormido, el silencio fue suyo y no de los demás.
-    if (this.lastCheck && now - this.lastCheck > PING_MS * 3) for (const p of this.players) p.seen = now;
+    if (this.lastCheck && now - this.lastCheck > PING_MS * 3) for (const p of this.players) p.seen = p.movedAt = now;
     this.lastCheck = now;
+    // Cada celular lleva su reloj; esto saca a quien se quedó sin responder.
+    if (this.playing && this.kind === 'blast' && !this.byPoints()) {
+      for (const p of [...this.players]) if (p.alive && now - p.movedAt > (MOVE_SECONDS + 6) * 1000) this.handle(p, { t: 'ko', round: this.round });
+    }
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
     // Por el respaldo se puede perder un aviso: cada tanto se repite cómo va la sala
@@ -273,7 +279,7 @@ export class HostRoom extends Room {
     this.round++;
     this.out.clear();
     this.entered.clear();
-    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; this.entered.set(p.id, 0); }
+    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; p.movedAt = Date.now(); this.entered.set(p.id, 0); }
     this.lobby();
     this.startMsg = { t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
     this.deliver(this.startMsg);
@@ -289,6 +295,7 @@ export class HostRoom extends Room {
       const blast = this.kind === 'blast';
       if (!(blast ? /^[IOTSZJLG.]{64}$/ : /^[IOTSZJLG.]{200}$/).test(m.b)) return;
       p.score = Math.max(0, Math.floor(+m.s) || 0);
+      p.movedAt = Date.now();
       this.entered.set(p.id, p.score);
       this.deliver({ t: 'state', id: p.id, b: m.b, s: p.score, round: m.round }, p);
       if (this.byPoints()) this.finish();
