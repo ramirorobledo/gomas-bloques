@@ -1,9 +1,9 @@
-import { Game, HIDDEN, W } from './engine.js?v=19';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=19';
-import * as draw from './draw.js?v=19';
-import * as blast from './blast.js?v=19';
-import * as snake from './snake.js?v=19';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=19';
+import { Game, HIDDEN, W } from './engine.js?v=20';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=20';
+import * as draw from './draw.js?v=20';
+import * as blast from './blast.js?v=20';
+import * as snake from './snake.js?v=20';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=20';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -194,7 +194,7 @@ function leaveRoom() {
 $('share').onclick = async () => {
   const url = invitation();
   if (navigator.share) {
-    try { await navigator.share({ title: 'Bloques', text: 'Te reto a una partida de Bloques', url }); } catch { /* canceló */ }
+    try { await navigator.share({ title: 'Gomas', text: 'Te reto a una partida en Gomas', url }); } catch { /* canceló */ }
     return;
   }
   try {

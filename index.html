@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Bloques</title>
-<meta name="description" content="Bloques: juega en tu celular o tableta contra tu familia y amigos.">
+<title>Gomas</title>
+<meta name="description" content="Gomas: juega en tu celular o tableta contra tu familia y amigos.">
 <meta name="theme-color" content="#1a2b78">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta property="og:title" content="Bloques">
+<meta property="og:title" content="Gomas">
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '19';
+window.VERSION = '20';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,12 +24,12 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 
 <main id="home" class="screen">
-  <h1><canvas id="title" role="img" aria-label="Bloques"></canvas></h1>
+  <h1><canvas id="title" role="img" aria-label="Gomas"></canvas></h1>
   <label class="field">Tu nombre
     <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" spellcheck="false">
   </label>
@@ -158,6 +158,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=19"></script>
+<script type="module" src="js/app.js?v=20"></script>
 </body>
 </html>

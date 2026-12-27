@@ -1,5 +1,5 @@
 // Reglas de Blast: tablero de 8×8, tres piezas a elegir, se limpian filas y columnas.
-import { rng } from './engine.js?v=19';
+import { rng } from './engine.js?v=20';
 
 export const N = 8;
 export const STREAK_MOVES = 3;   // jugadas que aguanta el combo sin limpiar

@@ -1,6 +1,6 @@
 // Dibujo de los azulejos. Cada pieza tiene color y motivo propios, para que
 // también se distingan sin depender del color.
-import { W, HIDDEN, SHAPES } from './engine.js?v=19';
+import { W, HIDDEN, SHAPES } from './engine.js?v=20';
 
 export const COLORS = {
   I: ['#2fc3bd', '#0d6f74', '#c9f5ee'],
@@ -139,20 +139,24 @@ export function drawPiece(c, t, w, h, s, dim) {
   c.globalAlpha = 1;
 }
 
-// Letrero BLOQUES armado con azulejos
-const LETTERS = {
-  B: ['##.', '#.#', '##.', '#.#', '##.'], L: ['#..', '#..', '#..', '#..', '###'],
-  O: ['###', '#.#', '#.#', '#.#', '###'], Q: ['###', '#.#', '#.#', '###', '..#'],
-  U: ['#.#', '#.#', '#.#', '#.#', '###'], E: ['###', '#..', '##.', '#..', '###'],
-  S: ['###', '#..', '###', '..#', '###'],
-};
+// Letrero GOMAS armado con azulejos: letra, color y dibujo
+const TITLE = [
+  ['Z', ['####', '#...', '#.##', '#..#', '####']],
+  ['O', ['####', '#..#', '#..#', '#..#', '####']],
+  ['S', ['#...#', '##.##', '#.#.#', '#...#', '#...#']],
+  ['J', ['####', '#..#', '####', '#..#', '#..#']],
+  ['T', ['####', '#...', '####', '...#', '####']],
+];
+const TITLE_W = TITLE.reduce((n, [, rows]) => n + rows[0].length + 1, -1);
 export function drawTitle(cv, cssWidth) {
   const dpr = window.devicePixelRatio || 1;
-  const s = Math.floor((cssWidth * dpr) / 27);
-  const c = fit(cv, s * 27, s * 5);
-  cv.style.width = `${(s * 27) / dpr}px`;
+  const s = Math.floor((cssWidth * dpr) / TITLE_W);
+  const c = fit(cv, s * TITLE_W, s * 5);
+  cv.style.width = `${(s * TITLE_W) / dpr}px`;
   c.clearRect(0, 0, cv.width, cv.height);
-  [...'BLOQUES'].forEach((ch, i) => LETTERS[ch].forEach((row, y) => [...row].forEach((v, x) => {
-    if (v === '#') drawTile(c, 'ZLOSIJT'[i], (i * 4 + x) * s, y * s, s);
-  })));
+  let left = 0;
+  for (const [t, rows] of TITLE) {
+    rows.forEach((row, y) => [...row].forEach((v, x) => { if (v === '#') drawTile(c, t, (left + x) * s, y * s, s); }));
+    left += rows[0].length + 1;
+  }
 }

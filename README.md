@@ -1,6 +1,6 @@
-# Bloques
+# Gomas
 
-Juego de bloques para celular y tableta, solo o contra amigos: hasta 4 en Clásico, 10 en Blast y 6 en Serpiente.
+Juegos para celular y tableta, solo o contra amigos: hasta 4 en Clásico, 10 en Blast y 6 en Serpiente.
 
 **Jugar:** https://ramirorobledo.github.io/gomas-bloques/
 
