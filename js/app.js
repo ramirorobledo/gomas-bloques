@@ -1,9 +1,9 @@
-import { Game, HIDDEN, W } from './engine.js?v=22';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=22';
-import * as draw from './draw.js?v=22';
-import * as blast from './blast.js?v=22';
-import * as snake from './snake.js?v=22';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=22';
+import { Game, HIDDEN, W } from './engine.js?v=23';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=23';
+import * as draw from './draw.js?v=23';
+import * as blast from './blast.js?v=23';
+import * as snake from './snake.js?v=23';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=23';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -251,6 +251,7 @@ function onNet(m) {
       const me = players.find((p) => p.id === room.id);
       if (m.playing && m.round === round && !me?.alive) {
         if (screen === 'blast') blast.halt();
+        else if (screen === 'snake') snake.crash();
         else if (game && !game.over) game.over = true;
       }
       if (m.playing && m.round === round) for (const p of players) if (boards[p.id]) boards[p.id].dead = !p.alive;
@@ -266,7 +267,7 @@ function onNet(m) {
       clearTimeout(strayTimer);
       round = room.round = m.round;
       setGame(m);
-      startGame('versus', m.seed, m.late);
+      startGame('versus', m.seed, m.late, m.elapsed);
       break;
     case 'state':
       if (m.round === round && boards[m.id]) { boards[m.id].b = m.b; boards[m.id].score = m.s; boards[m.id].dirty = true; }
@@ -281,7 +282,7 @@ function onNet(m) {
     case 'ko':
       if (kind === 'serpiente') {
         if (m.round !== round || !ingame) break;
-        if (m.id === room.id) { $('sCount').className = 'word'; $('sCount').textContent = 'Chocaste'; setTimeout(() => { if ($('sCount').textContent === 'Chocaste') $('sCount').textContent = ''; }, 1500); }
+        if (m.id === room.id) snake.crash();
         else snake.toast(`${players.find((p) => p.id === m.id)?.name || 'Alguien'} quedó fuera`);
         break;
       }
@@ -311,7 +312,7 @@ function onNet(m) {
 
 /* ---------- Partida ---------- */
 
-function startGame(how, seed, late) {
+function startGame(how, seed, late, elapsed) {
   mode = how;
   delete $('panel').dataset.end;
   closePanel();
@@ -321,7 +322,7 @@ function startGame(how, seed, late) {
   paused = false;
   endScores = null;
   if (kind === 'blast') return startBlast(seed, late);
-  if (kind === 'serpiente') return startSnake(late);
+  if (kind === 'serpiente') return startSnake(late, elapsed);
   game = new Game({ seed, msPerLevel: mode === 'versus' ? MS_PER_LEVEL_VERSUS : 0, onEvent });
   buildRivals();
   renderStatus();
@@ -349,10 +350,11 @@ function startBlast(seed, late) {
   if (blast.game().over) { blast.halt(); blastOver(); } else sendBlast();
 }
 
-function startSnake(late) {
+function startSnake(late, elapsed) {
   game = null;
   const me = mode === 'versus' ? room.id : 'yo';
-  snake.start({ me, solo: mode === 'solo', onTurn: (d) => room?.send({ t: 'turn', d, round }), onOver: snakeOver });
+  snake.start({ me, solo: mode === 'solo', elapsed: late ? Math.max(0, +elapsed - 2100) || 0 : 0,
+    onStep: (m) => room?.send({ t: 'snake', ...m, round }), onOver: snakeOver });
   buildRivals();
   renderStatus();
   show('snake');
@@ -360,6 +362,13 @@ function startSnake(late) {
 }
 
 function snakeOver(eaten) {
+  if (mode === 'versus') {
+    $('sCount').className = 'word';
+    $('sCount').textContent = 'Chocaste';
+    setTimeout(() => { if ($('sCount').textContent === 'Chocaste') $('sCount').textContent = ''; }, 1500);
+    room?.send({ t: 'ko', round });
+    return;
+  }
   // Un momento para que se vea el choque
   countTimer = setTimeout(() => soloEnd(eaten, ''), 800);
 }
@@ -517,7 +526,9 @@ function endVersus(winner, scores) {
   const mine = winner === room.id;
   play(mine ? 'win' : 'ko');
   $('panel').dataset.end = mine ? '¡Ganaste!' : p ? `Ganó ${p.name}` : 'Empate';
-  renderEnd();
+  // En Serpiente, un momento para que se vea el último choque
+  clearTimeout(countTimer);
+  if (kind === 'serpiente') countTimer = setTimeout(renderEnd, 600); else renderEnd();
 }
 
 function renderEnd() {

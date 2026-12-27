@@ -6,7 +6,7 @@ Juegos para celular y tableta, solo o contra amigos: hasta 4 en Tetris, 10 en Bl
 
 1. Una persona toca **Invitar amigos** y manda la liga (o **Crear sala** y enseña el código QR).
 2. Los demás abren la liga. Funciona igual en iPhone, iPad y Android.
-3. Quien creó la sala toca **Empezar** y debe dejar la página abierta: su celular es el centro de la partida.
+3. Quien creó la sala toca **Empezar** y debe dejar la página abierta: su celular es el centro de la partida. En Serpiente cada celular mueve la suya, para que responda igual con mala red.
 
 Hay tres juegos, y quien crea la sala elige cuál:
 

@@ -129,10 +129,10 @@ class Link {
   // Los tableros se juntan y salen unas tres veces por segundo, para no saturar
   send(m) {
     if (!this.open) return;
-    if (m.t === 'state') {
+    if (m.t === 'state' || m.t === 'snake') {
       this.states ||= new Map();
-      this.states.set(m.id, m);
-      this.timer ||= setTimeout(() => this.flush(), 350);
+      this.states.set(m.t === 'snake' ? m.t : m.id, m);
+      this.timer ||= setTimeout(() => this.flush(), m.t === 'snake' ? 150 : 350);
     } else this.flush(m);
   }
   flush(last) {

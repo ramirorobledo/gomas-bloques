@@ -1,22 +1,27 @@
-// Pantalla de Serpiente: dibuja la arena y lee los controles. Jugando solo
-// lleva la partida aquí; en sala la lleva el celular de quien la creó.
-import { SnakeGame, COLS, ROWS, DIRS, decode } from './snake-engine.js?v=22';
-import { fit, COLORS } from './draw.js?v=22';
-import { play, buzz, unlock } from './sound.js?v=22';
+// Pantalla de Serpiente: mueve la serpiente propia, dibuja a las demás y lee los
+// controles. Las otras llegan por la red, a destiempo; se dibujan un paso atrás
+// para que avancen parejo aunque los avisos lleguen a tirones.
+import { Snake, Arena, COLS, ROWS, DIRS, OPPOSITE, encode, decode, soloDelay, roomDelay } from './snake-engine.js?v=23';
+import { fit, COLORS } from './draw.js?v=23';
+import { play, buzz, unlock } from './sound.js?v=23';
 
 const $ = (id) => document.getElementById(id);
 const board = $('sBoard');
 // Cada lugar tiene color y dibujo propios, para distinguirlas sin depender del color
 const SKINS = ['S', 'O', 'J', 'T', 'L', 'I'].map((k) => COLORS[k]);
 const DASHES = [[0, 1], [0.5, 0.5], [], [0, 0.5], [1, 1], null];
-const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const SWIPE = 14;        // píxeles de dedo que ya cuentan como vuelta
+const MAX_LAG = 4;       // pasos de atraso con que se dibuja a otra, cuando mucho
 
-let opts = null;         // { me, solo, onTurn, onOver }
-let sim = null;          // solo jugando solo
+let opts = null;         // { me, solo, elapsed, onStep, onOver }
+let arena = null;        // solo jugando solo
+let mine = null;         // Snake propia
+let actors = [];         // lo que se dibuja, por lugar
+let food = [];           // [número, casilla]
+let ate = [];            // números de mis últimas frutas
 let playing = false;
-let view = null;         // último cuadro recibido
-let since = 0, simAt = 0, ms = 170;
+let seen = 0;            // último cuadro recibido
+let goAt = 0, nextAt = 0, lastFrame = 0;
 let names = {};
 let px = 16, bg = null;
 let ghosts = [];         // serpientes que acaban de chocar
@@ -26,24 +31,36 @@ let dirty = true;
 
 export function start(o) {
   opts = o;
-  sim = o.solo ? new SnakeGame({ ids: [o.me] }) : null;
+  arena = o.solo ? new Arena({ ids: [o.me] }) : null;
+  mine = null;
+  actors = [];
+  food = [];
+  ate = [];
+  seen = 0;
   playing = false;
-  view = null;
   ghosts = [];
   names = {};
   want = swipe = null;
   $('sPlayers').replaceChildren();
   $('sToast').classList.remove('on');
   $('sCount').textContent = '';
-  if (sim) apply(sim.frame());
+  if (arena) apply(arena.frame());
   dirty = true;
 }
-export function go() { playing = true; simAt = performance.now(); if (!sim) since = simAt; }
+export function go() {
+  playing = true;
+  const now = performance.now();
+  if (!goAt || !opts.solo) goAt = now - (opts.elapsed || 0);
+  nextAt = now + delay(now);
+  lastFrame = now;
+}
 export function pause() { playing = false; }
 export function halt() { playing = false; dirty = true; }
-export function stop() { halt(); opts = sim = view = null; }
+export function stop() { halt(); opts = arena = mine = null; actors = []; }
 export const active = () => !!opts;
-export const over = () => !!sim && !sim.alive.length;
+export const over = () => !!opts?.solo && !mine?.alive;
+
+const delay = (now) => (opts.solo ? soloDelay(mine?.eaten || 0) : roomDelay(now - goAt));
 
 export function toast(text) {
   const t = $('sToast');
@@ -59,52 +76,127 @@ export function setPlayers(list) {
 }
 
 function renderPlayers() {
-  if (!view) return;
+  if (!opts) return;
   const box = $('sPlayers');
   box.classList.toggle('solo', !!opts.solo);
-  while (box.children.length < view.s.length) {
-    const n = document.createElement('p');
-    n.append(document.createElement('i'), document.createElement('span'), document.createElement('b'));
-    n.firstChild.style.background = SKINS[box.children.length % SKINS.length][0];
-    box.append(n);
-  }
-  view.s.forEach((s, i) => {
+  actors.forEach((a, i) => {
+    if (!box.children[i]) {
+      const n = document.createElement('p');
+      n.append(document.createElement('i'), document.createElement('span'), document.createElement('b'));
+      n.firstChild.style.background = SKINS[i][0];
+      box.append(n);
+    }
     const n = box.children[i];
     const [, name, count] = n.children;
-    if (s.name === undefined || names[s.id]) s.name = opts.solo ? 'Frutas' : s.id === opts.me ? 'Tú' : names[s.id] || s.name || 'Se fue';
-    if (name.textContent !== s.name) name.textContent = s.name;
-    if (count.textContent !== String(s.e)) count.textContent = s.e;
-    n.classList.toggle('out', !s.body.length && !opts.solo);
+    a.name = opts.solo ? 'Frutas' : a.id === opts.me ? 'Tú' : names[a.id] || a.name || 'Se fue';
+    if (name.textContent !== a.name) name.textContent = a.name;
+    if (count.textContent !== String(a.eaten)) count.textContent = a.eaten;
+    n.classList.toggle('out', !a.alive && !opts.solo);
   });
 }
 
-// Llega un paso nuevo de la partida
-export function apply(f) {
-  if (!opts || !Array.isArray(f.s) || (view && f.n <= view.n)) return;
-  const old = view;
-  const follows = old && f.n === old.n + 1;
-  const now = performance.now();
-  view = {
-    n: f.n,
-    food: decode(f.f),
-    s: f.s.slice(0, SKINS.length).map((s, i) => {
-      const body = decode(s.b);
-      const was = old?.s[i];
-      if (was?.body.length && !body.length) {
-        ghosts.push({ body: was.body, skin: i, at: now });
-        if (s.id === opts.me) { play('ko'); buzz(80); } else play('garbage');
-      }
-      const eaten = Math.max(0, Math.floor(+s.e) || 0);
-      if (was && eaten > was.e && s.id === opts.me) { play('eat'); buzz(12); }
-      const tail = follows && was?.body.length === body.length ? was.body.at(-1) : body.at(-1);
-      return { id: s.id, e: eaten, body, tail, name: was?.name };
-    }),
-  };
-  ms = Math.min(500, Math.max(60, +f.ms || 170));
-  since = now;
+/* ---------- Partida ---------- */
+
+// Un actor recuerda por dónde pasó (path) y qué tan atrás va su dibujo (lag, en pasos)
+function place(a, body) {
+  const m = a.path ? body.indexOf(a.body[0]) : -1;
+  if (m < 0 || m > MAX_LAG + 2) Object.assign(a, { path: body, lag: 0, len: body.length });
+  else if (m) {
+    a.path = [...body.slice(0, m), ...a.path].slice(0, body.length + MAX_LAG + 2);
+    a.lag = Math.min(MAX_LAG, a.lag + m);
+  }
+  a.body = body;
+}
+
+function fall(a) {
+  if (!a?.alive) return;
+  a.alive = false;
+  if (a.path) ghosts.push({ ...a, at: performance.now() });
   dirty = true;
-  if (!opts.solo && $('sCount').textContent === WAITING) $('sCount').textContent = '';
+}
+
+// La propia chocó, o la sala avisa que quedó fuera
+export function crash() {
+  const a = actors.find((q) => q.id === opts?.me);
+  if (!a?.alive) return;
+  if (mine) mine.alive = false;
+  fall(a);
+  play('ko');
+  buzz(80);
   renderPlayers();
+  if (opts.solo) playing = false;
+  opts.onOver?.(a.eaten);
+}
+
+// Llega de la sala cómo van todos y dónde hay fruta
+export function apply(f) {
+  if (!opts || !Array.isArray(f.s) || !Array.isArray(f.f) || !(f.n > seen)) return;
+  seen = f.n;
+  food = f.f.filter((q) => Array.isArray(q) && !ate.includes(q[0]));
+  f.s.slice(0, SKINS.length).forEach((s, i) => {
+    const a = (actors[i] ||= { id: s.id, skin: i, eaten: 0, alive: true });
+    const body = decode(s.b);
+    if (s.id === opts.me) {
+      // La mía la llevo yo; de la sala solo tomo dónde empieza
+      if (mine || body.length < 2) return;
+      a.eaten = Math.max(0, Math.floor(+s.e) || 0);
+      mine = new Snake(body, a.eaten);
+      place(a, body);
+      return;
+    }
+    if (!a.alive) return;
+    if (!body.length) { if (a.path) play('garbage'); return fall(a); }
+    a.eaten = Math.max(0, Math.floor(+s.e) || 0);
+    place(a, body);
+  });
+  // Alguien ya estaba en la casilla a la que llegué
+  if (playing && mine?.alive && actors.some((a) => a.id !== opts.me && a.alive && a.body.includes(mine.body[0]))) crash();
+  renderPlayers();
+  dirty = true;
+}
+
+function step() {
+  const walls = new Set();
+  for (const a of actors) if (a.id !== opts.me && a.alive) for (const c of a.body.slice(0, -1)) walls.add(c);
+  const got = mine.step(walls, food.map((f) => f[1]));
+  if (!mine.alive) return crash();
+  const a = actors.find((q) => q.id === opts.me);
+  a.lag = 0;
+  place(a, [...mine.body]);
+  if (got !== null) {
+    ate = [food.find((f) => f[1] === got)[0], ...ate].slice(0, 8);
+    food = food.filter((f) => f[1] !== got);
+    a.eaten = mine.eaten;
+    play('eat');
+    buzz(12);
+    renderPlayers();
+  }
+  const m = { b: encode(mine.body), e: mine.eaten, a: ate };
+  if (!arena) return opts.onStep(m);
+  arena.take(opts.me, m);
+  if (got !== null) apply(arena.frame());
+}
+
+export function frame(now) {
+  if (!opts || !actors.length) return;
+  const dt = Math.min(200, Math.max(0, now - lastFrame));
+  lastFrame = now;
+  if (playing) {
+    // Si la página estuvo dormida sigue desde donde iba; un tropiezo corto sí se repone
+    if (now - nextAt > 600) nextAt = now;
+    while (playing && mine?.alive && now >= nextAt) { step(); if (opts) nextAt += delay(now); }
+    if (!opts) return;
+    const ms = delay(now);
+    for (const a of actors) {
+      if (!a.alive || !a.path) continue;
+      // A las demás se les acerca o aleja un poco el paso para rondar un paso de atraso
+      const pace = a.id === opts.me ? 1 : Math.min(2.2, Math.max(0.6, 1 + (a.lag - 1) * 0.6));
+      a.lag = a.id === opts.me ? Math.min(1, Math.max(0, (nextAt - now) / ms)) : Math.max(0, a.lag - (dt / ms) * pace);
+      a.len = Math.min(a.body.length, a.len + (dt / ms) * pace);
+    }
+  }
+  ghosts = ghosts.filter((g) => now - g.at < 800);
+  if (dirty || playing || ghosts.length) { dirty = false; if (bg) render(now); }
 }
 
 /* ---------- Dibujo ---------- */
@@ -127,13 +219,22 @@ export function layout() {
 }
 
 const pos = (i) => [((i % COLS) + 0.5) * px, (Math.floor(i / COLS) + 0.5) * px];
-const mix = (a, b, k) => { const p = pos(a), q = pos(b); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+// Punto del camino a k pasos de la cabeza
+function along(path, k) {
+  const i = Math.min(path.length - 1, Math.floor(k));
+  const p = pos(path[i]), q = pos(path[Math.min(path.length - 1, i + 1)]);
+  const f = Math.min(1, k - i);
+  return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+}
 
-function drawSnake(c, body, tail, skin, k, mine) {
-  const [base, dark, light] = SKINS[skin];
-  const neck = body[1] ?? body[0];
-  const head = mix(neck, body[0], k);
-  const pts = [head, ...body.slice(1).map(pos), mix(tail, body.at(-1), k)];
+function drawSnake(c, a, isMine) {
+  const [base, dark, light] = SKINS[a.skin];
+  const { path } = a;
+  const end = Math.min(path.length - 1, a.lag + a.len - 1);
+  const head = along(path, a.lag);
+  const pts = [head];
+  for (let i = Math.floor(a.lag) + 1; i < end; i++) pts.push(pos(path[i]));
+  pts.push(along(path, end));
   const line = (w, color) => {
     c.lineWidth = w * px;
     c.strokeStyle = color;
@@ -144,7 +245,7 @@ function drawSnake(c, body, tail, skin, k, mine) {
   c.lineCap = c.lineJoin = 'round';
   line(0.9, dark);
   line(0.7, base);
-  const dash = DASHES[skin];
+  const dash = DASHES[a.skin];
   if (dash) {
     c.setLineDash(dash.map((d) => d * px));
     line(0.2, light);
@@ -156,8 +257,9 @@ function drawSnake(c, body, tail, skin, k, mine) {
   c.beginPath(); c.arc(hx, hy, px * 0.58, 0, 7); c.fill();
   c.fillStyle = base;
   c.beginPath(); c.arc(hx, hy, px * 0.48, 0, 7); c.fill();
-  let dx = Math.sign((body[0] % COLS) - (neck % COLS)), dy = Math.sign(Math.floor(body[0] / COLS) - Math.floor(neck / COLS));
-  if (mine && want && performance.now() - wantAt < 350) [dx, dy] = DIRS[want];
+  const i = Math.min(path.length - 2, Math.max(0, Math.ceil(a.lag) - 1));
+  let dx = Math.sign((path[i] % COLS) - (path[i + 1] % COLS)), dy = Math.sign(Math.floor(path[i] / COLS) - Math.floor(path[i + 1] / COLS));
+  if (isMine && want && performance.now() - wantAt < 350) [dx, dy] = DIRS[want];
   for (const side of [-1, 1]) {
     const ex = hx + (dx * 0.14 - dy * 0.24 * side) * px, ey = hy + (dy * 0.14 + dx * 0.24 * side) * px;
     c.fillStyle = '#fff';
@@ -182,67 +284,39 @@ function drawFruit(c, i) {
 function render(now) {
   const c = board.getContext('2d');
   c.drawImage(bg, 0, 0);
-  const k = view.n ? Math.min(1, (now - since) / ms) : 1;
-  for (const f of view.food) drawFruit(c, f);
+  for (const f of food) drawFruit(c, f[1]);
   for (const g of ghosts) {
     // Parpadea y se desvanece donde chocó
     const t = (now - g.at) / 800;
-    c.globalAlpha = Math.max(0, 1 - t) * (Math.floor(t * 8) % 2 ? 0.4 : 1);
-    drawSnake(c, g.body, g.body.at(-1), g.skin, 1, false);
+    c.globalAlpha = Math.max(0, 1 - t) * (Math.floor(t * 8) % 2 ? 0.4 : 0.99);
+    drawSnake(c, g, false);
     c.globalAlpha = 1;
   }
-  view.s.forEach((s, i) => { if (s.body.length) drawSnake(c, s.body, s.tail, i, k, s.id === opts.me); });
+  const live = actors.filter((a) => a.alive && a.path);
+  for (const a of live) drawSnake(c, a, a.id === opts.me);
   // Al arrancar se dice cuál es la de cada quien
-  if (!opts.solo && view.n < 10) {
+  if (!opts.solo && (!playing || now - goAt < 1500) && !$('panel').dataset.end) {
     c.font = `${Math.round(px * 1.05)}px "Lilita One", sans-serif`;
     c.textAlign = 'center';
     c.lineWidth = px * 0.3;
     c.strokeStyle = '#0a1233';
-    view.s.forEach((s, i) => {
-      if (!s.body.length) return;
-      const [x, y] = pos(s.body[0]);
-      const up = s.body[0] < s.body.at(-1);
-      const text = s.name || '';
-      const half = c.measureText(text).width / 2 + px * 0.2;
+    for (const a of live) {
+      const [x, y] = along(a.path, a.lag);
+      const up = a.body[0] < a.body.at(-1);
+      const half = c.measureText(a.name).width / 2 + px * 0.2;
       const tx = Math.min(board.width - half, Math.max(half, x)), ty = y + (up ? -px * 1.1 : px * 1.9);
-      c.strokeText(text, tx, ty);
-      c.fillStyle = SKINS[i][2];
-      c.fillText(text, tx, ty);
-    });
-  }
-}
-
-const WAITING = 'Esperando señal…';
-export function frame(now) {
-  if (!opts || !view) return;
-  if (sim && playing) {
-    if (now - simAt >= ms) {
-      // Si el celular se atoró, no se brinca pasos
-      simAt = now - simAt > ms * 2 ? now : simAt + ms;
-      sim.step();
-      apply(sim.frame());
-      if (!sim.alive.length) { playing = false; opts.onOver?.(sim.snakes[0].eaten); }
+      c.strokeText(a.name, tx, ty);
+      c.fillStyle = SKINS[a.skin][2];
+      c.fillText(a.name, tx, ty);
     }
   }
-  if (!sim && playing && now - since > 2500) {
-    since = now;
-    $('sCount').className = 'word';
-    $('sCount').textContent = WAITING;
-  }
-  ghosts = ghosts.filter((g) => now - g.at < 800);
-  if (dirty || playing || ghosts.length) { dirty = false; if (bg) render(now); }
 }
 
 /* ---------- Controles ---------- */
 
 export function turn(d) {
-  if (!opts || !view || !$('panel').hidden) return;
-  const me = view.s.find((s) => s.id === opts.me);
-  if (!me?.body.length) return;
-  const [a, b] = me.body;
-  const now = Object.keys(DIRS).find((q) => a - b === DIRS[q][1] * COLS + DIRS[q][0]);
-  if (d !== OPPOSITE[now] || (want && performance.now() - wantAt < 350)) { want = d; wantAt = performance.now(); dirty = true; }
-  if (sim) sim.turn(opts.me, d); else opts.onTurn(d);
+  if (!opts || !mine?.alive || !$('panel').hidden) return;
+  if (mine.turn(d)) { want = d; wantAt = performance.now(); dirty = true; }
 }
 
 // Se desliza en cualquier parte, y se puede seguir girando sin levantar el dedo

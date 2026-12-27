@@ -1,81 +1,107 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SnakeGame, COLS, ROWS, START_LEN, DIRS, decode } from '../js/snake-engine.js';
+import { Snake, Arena, COLS, ROWS, START_LEN, DIRS, encode, decode, roomDelay } from '../js/snake-engine.js';
 
 const at = (x, y) => y * COLS + x;
-const duel = (a, b) => {
-  const g = new SnakeGame({ seed: 1, ids: ['a', 'b'] });
-  g.food = [at(20, 26), at(0, 26), at(20, 25)];
-  [a, b].forEach(([dir, cells], i) => { g.snakes[i].dir = dir; g.snakes[i].body = cells.map((c) => at(...c)); });
-  return g;
-};
+const cells = (...list) => list.map((c) => at(...c));
+const none = new Set();
 
 test('avanza sin crecer y crece al comer', () => {
-  const g = new SnakeGame({ seed: 1 });
-  const s = g.snakes[0];
-  g.food = [s.body[0] - COLS * 2];
-  g.step();
-  assert.equal(s.body.length, START_LEN);
-  assert.deepEqual(g.step().ate, ['yo']);
-  assert.equal(s.body.length, START_LEN + 1);
+  const s = new Snake(cells([5, 10], [5, 11], [5, 12], [5, 13]));
+  assert.equal(s.dir, 'up');
+  assert.equal(s.step(none, [at(5, 8)]), null);
+  assert.equal(s.body.length, 4);
+  assert.equal(s.step(none, [at(5, 8)]), at(5, 8));
+  assert.equal(s.body.length, 5);
   assert.equal(s.eaten, 1);
-  assert.equal(g.food.length, 1);
 });
 
-test('la orilla saca', () => {
-  const g = new SnakeGame({ seed: 1 });
-  g.food = [0];
-  let n = 0;
-  while (g.alive.length && n < 100) { g.step(); n++; }
-  assert.equal(n, ROWS - 5 + 1);
+test('las cuatro orillas sacan', () => {
+  for (const [body, dir] of [[cells([3, 0], [3, 1]), 'up'], [cells([3, ROWS - 1], [3, ROWS - 2]), 'down'], [cells([0, 3], [1, 3]), 'left'], [cells([COLS - 1, 3], [COLS - 2, 3]), 'right']]) {
+    const s = new Snake(body);
+    assert.equal(s.dir, dir);
+    s.step(none, []);
+    assert.equal(s.alive, false);
+  }
 });
 
 test('no se regresa sobre sí misma y guarda dos vueltas', () => {
-  const g = new SnakeGame({ seed: 1 });
-  assert.equal(g.turn('yo', 'down'), false);
-  assert.equal(g.turn('yo', 'left'), true);
-  assert.equal(g.turn('yo', 'right'), false);
-  assert.equal(g.turn('yo', 'down'), true);
-  assert.equal(g.turn('yo', 'right'), false);
-  assert.equal(g.turn('yo', 'constructor'), false);
+  const s = new Snake(cells([5, 10], [5, 11]));
+  assert.equal(s.turn('down'), false);
+  assert.equal(s.turn('left'), true);
+  assert.equal(s.turn('right'), false);
+  assert.equal(s.turn('down'), true);
+  assert.equal(s.turn('right'), false);
+  assert.equal(s.turn('constructor'), false);
 });
 
-test('chocar contra otra saca solo a quien choca', () => {
-  const g = duel(['right', [[5, 10], [4, 10], [3, 10]]], ['up', [[6, 9], [6, 10], [6, 11]]]);
-  assert.deepEqual(g.step().dead, ['a']);
+test('chocar con otra o consigo misma saca; seguir la propia cola, no', () => {
+  const a = new Snake(cells([5, 10], [4, 10]));
+  a.step(new Set([at(6, 10)]), []);
+  assert.equal(a.alive, false);
+  const loop = cells([5, 5], [6, 5], [6, 6], [5, 6]);
+  const b = new Snake(loop);
+  b.dir = 'down';
+  b.step(none, []);
+  assert.equal(b.alive, true);
+  const c = new Snake([...loop, at(4, 6)]);
+  c.dir = 'down';
+  c.step(none, []);
+  assert.equal(c.alive, false);
 });
 
-test('se puede pasar justo detrás de una cola que avanza', () => {
-  const g = duel(['right', [[5, 10], [4, 10], [3, 10]]], ['up', [[6, 8], [6, 9], [6, 10]]]);
-  assert.deepEqual(g.step().dead, []);
-});
-
-test('de frente pierden las dos', () => {
-  assert.deepEqual(duel(['right', [[5, 10], [4, 10]]], ['left', [[7, 10], [8, 10]]]).step().dead, ['a', 'b']);
-  assert.deepEqual(duel(['right', [[5, 10], [4, 10]]], ['left', [[6, 10], [7, 10]]]).step().dead, ['a', 'b']);
-});
-
-test('hasta 6 salen separadas y dentro de la arena', () => {
+test('hasta 6 salen separadas, con fruta libre y espacio para arrancar', () => {
   for (let n = 1; n <= 6; n++) {
-    const g = new SnakeGame({ seed: n, ids: [...Array(n).keys()].map(String) });
-    const cells = g.snakes.flatMap((s) => s.body);
-    assert.equal(new Set([...cells, ...g.food]).size, cells.length + g.food.length);
-    for (let i = 0; i < 8; i++) assert.deepEqual(g.step().dead, []);
+    const g = new Arena({ seed: n, ids: [...Array(n).keys()].map(String) });
+    const all = [...g.snakes.flatMap((s) => s.body), ...g.food.map((f) => f[1])];
+    assert.equal(new Set(all).size, all.length);
+    assert.equal(g.food.length, n === 1 ? 1 : n + 1);
+    const walls = new Set(g.snakes.flatMap((s) => s.body));
+    for (const s of g.snakes) { const k = new Snake(s.body); for (let i = 0; i < 8; i++) { k.step(new Set([...walls].filter((c) => !s.body.includes(c))), []); assert.ok(k.alive); } }
   }
 });
 
-test('partidas al azar: nunca se enciman y el cuadro se lee igual', () => {
+test('la arena quita la fruta comida una sola vez y pone otra', () => {
+  const g = new Arena({ seed: 3, ids: ['a', 'b'] });
+  const [id] = g.food[0];
+  const b = encode(g.find('a').body);
+  assert.ok(g.take('a', { b, e: 1, a: [id] }));
+  assert.equal(g.food.length, 3);
+  assert.ok(!g.food.some((f) => f[0] === id));
+  const before = JSON.stringify(g.food);
+  g.take('a', { b, e: 1, a: [id] });
+  assert.equal(JSON.stringify(g.food), before);
+});
+
+test('la arena rechaza posiciones inválidas o de quien ya salió', () => {
+  const g = new Arena({ seed: 3, ids: ['a', 'b'] });
+  assert.equal(g.take('a', { b: 5 }), false);
+  assert.equal(g.take('a', { b: '' }), false);
+  assert.equal(g.take('x', { b: encode(g.find('b').body) }), false);
+  g.kill('a');
+  assert.equal(g.take('a', { b: encode(g.find('b').body) }), false);
+  assert.equal(g.frame().s[0].b, '');
+});
+
+test('partidas al azar: nadie se encima y el cuerpo viaja igual', () => {
   for (let k = 0; k < 200; k++) {
-    const g = new SnakeGame({ seed: k, ids: ['a', 'b', 'c', 'd'] });
-    for (let n = 0; g.alive.length && n < 2000; n++) {
-      for (const s of g.alive) if (Math.random() < 0.3) g.turn(s.id, Object.keys(DIRS)[Math.floor(Math.random() * 4)]);
-      g.step();
-      const cells = g.alive.flatMap((s) => s.body);
-      assert.equal(new Set(cells).size, cells.length);
-      assert.ok(g.food.every((f) => !cells.includes(f)));
-      const f = g.frame();
-      assert.deepEqual(decode(f.f), g.food);
-      f.s.forEach((s, i) => assert.deepEqual(decode(s.b), g.snakes[i].alive ? g.snakes[i].body : []));
+    const g = new Arena({ seed: k });
+    const s = new Snake(g.snakes[0].body);
+    const ate = [];
+    for (let n = 0; s.alive && n < 3000; n++) {
+      if (Math.random() < 0.3) s.turn(Object.keys(DIRS)[Math.floor(Math.random() * 4)]);
+      const got = s.step(none, g.food.map((f) => f[1]));
+      if (got !== null) ate.unshift(g.food.find((f) => f[1] === got)[0]);
+      assert.equal(new Set(s.body).size, s.body.length);
+      assert.equal(s.body.length, START_LEN + s.eaten);
+      assert.deepEqual(decode(encode(s.body)), s.body);
+      if (s.alive) { assert.ok(g.take('yo', { b: encode(s.body), e: s.eaten, a: ate.slice(0, 8) })); assert.ok(!s.body.includes(g.food[0][1])); }
     }
   }
+});
+
+test('la velocidad sube poco a poco y tiene tope', () => {
+  assert.equal(roomDelay(0), 170);
+  assert.ok(roomDelay(60000) < 170);
+  assert.equal(roomDelay(1e9), 90);
 });

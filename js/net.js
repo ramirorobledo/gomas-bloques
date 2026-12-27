@@ -1,14 +1,15 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=22';
-import { SnakeGame } from './snake-engine.js?v=22';
+import { RelayHost, RelayGuest } from './relay.js?v=23';
+import { Arena } from './snake-engine.js?v=23';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 8;
+const VERSION = 9;
 export const MOVE_SECONDS = 10;    // Más aguante: tiempo para poner cada pieza
 export const MAX_PLAYERS = { clasico: 4, blast: 10, serpiente: 6 };
-const SNAKE_WAIT_MS = 2300;   // lo que dura el 3, 2, 1
+const SNAKE_SEND_MS = 45;       // cada cuánto se reparten las posiciones, cuando mucho
+const SNAKE_SILENCE_MS = 6000;  // sin moverse = quedó fuera
 const SILENCE_MS = 20000;     // sin señales = se fue
 const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo
 const TRY_MS = 9000;          // lo que se espera a que abra una conexión
@@ -102,6 +103,7 @@ class Room {
     clearTimeout(this.openTimer);
     clearTimeout(this.relayTimer);
     clearTimeout(this.snakeTimer);
+    clearTimeout(this.finishTimer);
     this.relay?.close();
     // un respiro para que alcance a salir la despedida
     const p = this.peer;
@@ -181,7 +183,10 @@ export class HostRoom extends Room {
         player.seen = Date.now();
         const late = this.playing && this.rejoin(player, m.round);
         this.lobby();
-        if (late) this.to(player, { ...this.startMsg, late: true });
+        if (late) {
+          this.to(player, { ...this.startMsg, late: true, elapsed: Date.now() - this.startedAt });
+          if (this.kind === 'serpiente') this.sendSnakes();
+        }
         return;
       }
       if (!player || player.conn !== conn) return;
@@ -233,6 +238,10 @@ export class HostRoom extends Room {
     if (this.playing && this.endures()) {
       for (const p of [...this.players]) if (p.alive && now - p.movedAt > (MOVE_SECONDS + 6) * 1000) this.handle(p, { t: 'ko', round: this.round });
     }
+    // Una serpiente detenida es de alguien que se fue a otra app o perdió la señal
+    if (this.playing && this.kind === 'serpiente') {
+      for (const p of [...this.players]) if (p.alive && now - p.movedAt > SNAKE_SILENCE_MS) this.handle(p, { t: 'ko', round: this.round });
+    }
     for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
     this.broadcast({ t: 'ping' });
     // Por el respaldo se puede perder un aviso: cada tanto se repite cómo va la sala
@@ -256,6 +265,8 @@ export class HostRoom extends Room {
 
   to(p, m) {
     if (p.id === 'host') this.emit(m);
+    // Con la red atorada no se amontonan posiciones viejas
+    else if (m.t === 'snake' && p.conn?.dataChannel?.bufferedAmount > 3000) return;
     else if (p.conn?.open) p.conn.send(m);
   }
 
@@ -289,46 +300,32 @@ export class HostRoom extends Room {
     this.entered.clear();
     for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; p.movedAt = Date.now(); this.entered.set(p.id, 0); }
     this.lobby();
+    this.startedAt = Date.now();
     this.startMsg = { t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
     this.deliver(this.startMsg);
     this.arena = null;
     clearTimeout(this.snakeTimer);
+    this.snakeTimer = 0;
+    clearTimeout(this.finishTimer);
+    this.finishTimer = 0;
     if (this.kind !== 'serpiente') return;
-    this.arena = new SnakeGame({ seed: this.startMsg.seed, ids: this.players.map((p) => p.id) });
+    this.arena = new Arena({ seed: this.startMsg.seed, ids: this.players.map((p) => p.id) });
     this.sendSnakes();
-    this.nextStep(SNAKE_WAIT_MS);
   }
 
-  /* Serpiente: la arena es una sola y la lleva este celular */
+  /* Serpiente: cada quien manda su posición; aquí se juntan y se reparten completas,
+     de modo que si una se pierde o se atrasa, la siguiente la suple */
 
-  sendSnakes() { this.deliver({ t: 'snake', round: this.round, ...this.arena.frame() }); }
-
-  nextStep(ms) {
-    const now = performance.now();
-    this.stepAt = Math.max(now, Math.min(this.stepAt || 0, now) + ms);
-    if (ms >= SNAKE_WAIT_MS) this.stepAt = now + ms;
-    this.snakeTimer = setTimeout(() => this.stepSnakes(), this.stepAt - now);
+  sendSnakes() {
+    clearTimeout(this.snakeTimer);
+    this.snakeTimer = 0;
+    this.sentAt = performance.now();
+    if (this.arena) this.deliver({ t: 'snake', round: this.round, ...this.arena.frame() });
   }
 
-  stepSnakes() {
-    if (this.closed || !this.playing || !this.arena) return;
-    // Si quien creó la sala cambia de app, la partida espera a que vuelva
-    if (document.hidden) { this.slept = true; this.snakeTimer = setTimeout(() => this.stepSnakes(), 300); return; }
-    if (this.slept) { this.slept = false; this.stepAt = 0; this.snakeTimer = setTimeout(() => this.stepSnakes(), 1200); return; }
-    const { dead } = this.arena.step();
-    this.sendSnakes();
-    // Primero salen todos los que chocaron a la vez; hasta entonces se ve quién ganó
-    for (const id of dead) {
-      const p = this.players.find((q) => q.id === id);
-      if (!p?.alive) continue;
-      p.alive = false;
-      this.out.add(id);
-      this.deliver({ t: 'ko', id, round: this.round });
-    }
-    // Un momento para que se vea el último choque
-    if (this.players.filter((p) => p.alive).length < 2) { this.snakeTimer = setTimeout(() => this.finish(), 900); return; }
-    // Por el respaldo los avisos tardan más: ahí se juega algo más despacio
-    this.nextStep(Math.max(this.arena.delay(), this.players.some((p) => p.conn?.relayed) ? 170 : 0));
+  soonSnakes() {
+    if (performance.now() - this.sentAt >= SNAKE_SEND_MS) this.sendSnakes();
+    else this.snakeTimer ||= setTimeout(() => this.sendSnakes(), SNAKE_SEND_MS);
   }
 
   // Mensajes del jugador local
@@ -337,7 +334,13 @@ export class HostRoom extends Room {
   handle(p, m) {
     if (m.t === 'ping' && m.ko) m = { t: 'ko', round: m.ko };
     if (!this.playing || m.round !== this.round || !p.alive) return;
-    if (this.kind === 'serpiente') { if (m.t === 'turn') this.arena?.turn(p.id, m.d); return; }
+    if (m.t === 'snake') {
+      if (!this.arena?.take(p.id, m)) return;
+      p.movedAt = Date.now();
+      this.soonSnakes();
+      return;
+    }
+    if (m.t === 'state' && this.kind === 'serpiente') return;
     if (m.t === 'state') {
       const blast = this.kind === 'blast';
       if (!(blast ? /^[IOTSZJLG.]{64}$/ : /^[IOTSZJLG.]{200}$/).test(m.b)) return;
@@ -356,7 +359,11 @@ export class HostRoom extends Room {
       p.alive = false;
       this.out.add(p.id);
       this.deliver({ t: 'ko', id: p.id, round: m.round });
-      this.finish();
+      if (this.kind !== 'serpiente') return this.finish();
+      this.arena?.kill(p.id);
+      this.sendSnakes();
+      // Un respiro por si las últimas chocaron a la vez: entonces es empate
+      if (this.players.filter((q) => q.alive).length < 2) this.finishTimer ||= setTimeout(() => { this.finishTimer = 0; this.finish(); }, 350);
     }
   }
 
@@ -374,6 +381,7 @@ export class HostRoom extends Room {
       winner = top;
     }
     this.playing = false;
+    this.arena = null;
     for (const p of this.players) p.alive = p.inRound = false;
     if (winner) {
       this.wins[winner.id] = ++winner.wins;
@@ -530,6 +538,7 @@ export class GuestRoom extends Room {
 
   send(m) {
     if (m.t === 'ko') this.koRound = m.round;
+    if (m.t === 'snake' && this.conn?.dataChannel?.bufferedAmount > 3000) return;
     if (this.conn?.open) this.conn.send(m);
   }
 
