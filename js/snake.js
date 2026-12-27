@@ -1,8 +1,8 @@
 // Pantalla de Serpiente: dibuja la arena y lee los controles. Jugando solo
 // lleva la partida aquí; en sala la lleva el celular de quien la creó.
-import { SnakeGame, COLS, ROWS, DIRS, decode } from './snake-engine.js?v=20';
-import { fit, COLORS } from './draw.js?v=20';
-import { play, buzz, unlock } from './sound.js?v=20';
+import { SnakeGame, COLS, ROWS, DIRS, decode } from './snake-engine.js?v=21';
+import { fit, COLORS } from './draw.js?v=21';
+import { play, buzz, unlock } from './sound.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const board = $('sBoard');

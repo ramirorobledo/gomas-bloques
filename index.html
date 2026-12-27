@@ -13,7 +13,7 @@
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '20';
+window.VERSION = '21';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,7 +24,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 
@@ -41,12 +41,15 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
   </div>
   <p id="homeNote" class="note"></p>
   <div class="stack">
-    <button id="create" class="btn main">Crear sala</button>
+    <button id="inviteHome" class="btn main">Invitar amigos</button>
+    <div class="pair">
+      <button id="create" class="btn">Crear sala</button>
+      <button id="solo" class="btn">Jugar solo</button>
+    </div>
     <form id="joinForm" class="join">
       <input id="code" maxlength="4" placeholder="Código" aria-label="Código de la sala" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button class="btn">Entrar</button>
     </form>
-    <button id="solo" class="btn">Jugar solo</button>
   </div>
   <p id="best" class="note"></p>
   <p id="version" class="note"></p>
@@ -158,6 +161,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=20"></script>
+<script type="module" src="js/app.js?v=21"></script>
 </body>
 </html>

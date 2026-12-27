@@ -1,5 +1,5 @@
 // Reglas de Serpiente: todos en la misma arena, avanzan al mismo tiempo.
-import { rng } from './engine.js?v=20';
+import { rng } from './engine.js?v=21';
 
 export const COLS = 21;
 export const ROWS = 27;

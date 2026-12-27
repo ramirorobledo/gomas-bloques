@@ -1,7 +1,7 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=20';
-import { SnakeGame } from './snake-engine.js?v=20';
+import { RelayHost, RelayGuest } from './relay.js?v=21';
+import { SnakeGame } from './snake-engine.js?v=21';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';

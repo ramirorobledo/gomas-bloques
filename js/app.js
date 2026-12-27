@@ -1,9 +1,9 @@
-import { Game, HIDDEN, W } from './engine.js?v=20';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=20';
-import * as draw from './draw.js?v=20';
-import * as blast from './blast.js?v=20';
-import * as snake from './snake.js?v=20';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=20';
+import { Game, HIDDEN, W } from './engine.js?v=21';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=21';
+import * as draw from './draw.js?v=21';
+import * as blast from './blast.js?v=21';
+import * as snake from './snake.js?v=21';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -830,6 +830,8 @@ function renderSound() {
 $('sound').onclick = $('bSound').onclick = $('sSound').onclick = () => { toggleSound(); unlock(); renderSound(); };
 $('menu').onclick = $('bMenu').onclick = $('sMenu').onclick = openMenu;
 $('create').onclick = () => { unlock(); createRoom(); };
+// Crea la sala y abre de una vez el menú para mandar la liga
+$('inviteHome').onclick = () => { unlock(); createRoom(); $('share').onclick(); };
 $('solo').onclick = () => { unlock(); myName(); startGame('solo'); };
 $('start').onclick = () => { unlock(); room.start(); };
 $('leave').onclick = leaveRoom;

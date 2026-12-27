@@ -41,6 +41,8 @@ input::placeholder { color: #8f9cd6; }
 .btn.main:active { box-shadow: 0 1px 0 #a86508; }
 .btn.quiet { background: none; box-shadow: none; color: var(--suave); }
 .btn:disabled { background: #2a3b8f; color: #8f9cd6; box-shadow: none; transform: none; cursor: default; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.pair .btn { padding: .5rem; }
 .join { display: grid; grid-template-columns: 1fr auto; gap: .75rem; }
 .join input { text-transform: uppercase; }
 .join input::placeholder { text-transform: none; }

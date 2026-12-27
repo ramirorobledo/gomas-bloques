@@ -4,7 +4,7 @@ Juegos para celular y tableta, solo o contra amigos: hasta 4 en Clásico, 10 en 
 
 **Jugar:** https://ramirorobledo.github.io/gomas-bloques/
 
-1. Una persona toca **Crear sala** y manda la invitación (o enseña el código QR).
+1. Una persona toca **Invitar amigos** y manda la liga (o **Crear sala** y enseña el código QR).
 2. Los demás abren la liga. Funciona igual en iPhone, iPad y Android.
 3. Quien creó la sala toca **Empezar** y debe dejar la página abierta: su celular es el centro de la partida.
 
