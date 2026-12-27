@@ -38,6 +38,7 @@ const SOUNDS = {
   drop: () => note(170, 0, 90, 'triangle', 0.2, 70),
   clear: (n) => { for (let i = 0; i <= n; i++) note([392, 494, 587, 784, 988][i], i * 60, 150); },
   garbage: () => note(110, 0, 200, 'sawtooth', 0.09, 55),
+  eat: () => note(520, 0, 80, 'triangle', 0.14, 880),
   tick: () => note(440, 0, 110),
   go: () => note(880, 0, 260),
   ko: () => note(330, 0, 550, 'sawtooth', 0.08, 60),

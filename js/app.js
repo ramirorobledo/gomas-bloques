@@ -1,8 +1,9 @@
-import { Game, HIDDEN, W } from './engine.js?v=18';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=18';
-import * as draw from './draw.js?v=18';
-import * as blast from './blast.js?v=18';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=18';
+import { Game, HIDDEN, W } from './engine.js?v=19';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=19';
+import * as draw from './draw.js?v=19';
+import * as blast from './blast.js?v=19';
+import * as snake from './snake.js?v=19';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=19';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -21,7 +22,9 @@ let room = null;
 let players = [];
 let game = null;         // partida local
 let mode = 'solo';      // solo o versus
-let kind = load('bloques.juego') === 'blast' ? 'blast' : 'clasico';
+const cleanKind = (k) => (Object.hasOwn(MAX_PLAYERS, k) ? k : 'clasico');
+let kind = cleanKind(load('bloques.juego'));
+const SNAKE_RULES = 'Come y crece. Sale quien choca con la orilla o con una serpiente. Gana la última que quede.';
 const RULES = {
   puntos: 'Juegan hasta que ya no quepan piezas. Gana el puntaje mayor.',
   aguante: `Sale quien ya no puede poner piezas o tarda más de ${MOVE_SECONDS} segundos. Gana el último que quede.`,
@@ -46,11 +49,13 @@ let wake = null;
 
 /* ---------- Pantallas ---------- */
 
+const ingameScreen = () => ['game', 'blast', 'snake'].includes(screen);
+
 function show(name) {
   screen = name;
-  for (const s of ['home', 'lobby', 'game', 'blast']) $(s).hidden = s !== name;
+  for (const s of ['home', 'lobby', 'game', 'blast', 'snake']) $(s).hidden = s !== name;
   if (name === 'home') renderHome();
-  if (name === 'game' || name === 'blast') { layout(); blast.layout(); }
+  if (ingameScreen()) { layout(); blast.layout(); snake.layout(); }
   keepAwake();
   scrollTo(0, 0);
 }
@@ -66,10 +71,11 @@ function renderHome() {
   draw.drawTitle($('title'), Math.min(innerWidth - 48, 368));
   renderVersion();
   renderKind();
-  $('homeRules').hidden = $('homeNote').hidden = kind !== 'blast';
-  $('homeNote').textContent = soloRule() === 'aguante' ? `Solo: tienes ${MOVE_SECONDS} segundos para poner cada pieza.` : 'Solo: juegas sin reloj, hasta que ya no quepan piezas.';
+  $('homeRules').hidden = kind !== 'blast';
+  $('homeNote').hidden = kind === 'clasico';
+  $('homeNote').textContent = kind === 'serpiente' ? 'Desliza el dedo para dar vuelta. Come y no choques.' : soloRule() === 'aguante' ? `Solo: tienes ${MOVE_SECONDS} segundos para poner cada pieza.` : 'Solo: juegas sin reloj, hasta que ya no quepan piezas.';
   const best = +load(recordKey());
-  $('best').textContent = best ? `Tu récord jugando solo: ${best.toLocaleString('es-MX')}` : '';
+  $('best').textContent = best ? `Tu récord jugando solo: ${kind === 'serpiente' ? fruits(best) : best.toLocaleString('es-MX')}` : '';
 }
 
 function panel(title, body, buttons) {
@@ -88,7 +94,8 @@ const closePanel = () => { $('panel').hidden = true; };
 
 // Combinado necesita rivales: jugando solo cuenta como Más puntos
 const soloRule = () => (rule === 'aguante' ? 'aguante' : 'puntos');
-const recordKey = () => (kind !== 'blast' ? 'bloques.record' : soloRule() === 'aguante' ? 'bloques.record.blast.aguante' : 'bloques.record.blast');
+const fruits = (n) => `${n.toLocaleString('es-MX')} ${n === 1 ? 'fruta' : 'frutas'}`;
+const recordKey = () => (kind === 'serpiente' ? 'bloques.record.serpiente' : kind !== 'blast' ? 'bloques.record' : soloRule() === 'aguante' ? 'bloques.record.blast.aguante' : 'bloques.record.blast');
 
 function renderKind() {
   for (const b of document.querySelectorAll('.kinds button')) {
@@ -157,8 +164,9 @@ function enterLobby(msg) {
 function renderLobby() {
   renderKind();
   $('lobbyKinds').hidden = !players.length;
-  $('lobbyRules').hidden = $('ruleNote').hidden = !players.length || kind !== 'blast';
-  $('ruleNote').textContent = RULES[rule];
+  $('lobbyRules').hidden = !players.length || kind !== 'blast';
+  $('ruleNote').hidden = !players.length || kind === 'clasico';
+  $('ruleNote').textContent = kind === 'serpiente' ? SNAKE_RULES : RULES[rule];
   const others = players.length - 1;
   $('players').replaceChildren(...players.map((p) => {
     const li = el('li');
@@ -207,12 +215,12 @@ const CLOSED = {
 };
 
 function setGame(m) {
-  kind = m.kind === 'blast' ? 'blast' : 'clasico';
+  kind = cleanKind(m.kind);
   rule = cleanRule(m.rule);
 }
 
 function onNet(m) {
-  const ingame = (screen === 'game' || screen === 'blast') && mode === 'versus';
+  const ingame = ingameScreen() && mode === 'versus';
   switch (m.t) {
     case 'ready':
       room.note = '';
@@ -262,11 +270,20 @@ function onNet(m) {
     case 'state':
       if (m.round === round && boards[m.id]) { boards[m.id].b = m.b; boards[m.id].score = m.s; boards[m.id].dirty = true; }
       break;
+    case 'snake':
+      if (m.round === round && screen === 'snake' && mode === 'versus') { snake.apply(m); renderStatus(); }
+      break;
     case 'garbage':
       if (m.round !== round) break;
       game?.addGarbage(m.n);
       break;
     case 'ko':
+      if (kind === 'serpiente') {
+        if (m.round !== round || !ingame) break;
+        if (m.id === room.id) { $('sCount').className = 'word'; $('sCount').textContent = 'Chocaste'; setTimeout(() => { if ($('sCount').textContent === 'Chocaste') $('sCount').textContent = ''; }, 1500); }
+        else snake.toast(`${players.find((p) => p.id === m.id)?.name || 'Alguien'} quedó fuera`);
+        break;
+      }
       if (m.round === round && boards[m.id]) {
         boards[m.id].dead = boards[m.id].dirty = true;
         boards[m.id].node.classList.add('out');
@@ -303,6 +320,7 @@ function startGame(how, seed, late) {
   paused = false;
   endScores = null;
   if (kind === 'blast') return startBlast(seed, late);
+  if (kind === 'serpiente') return startSnake(late);
   game = new Game({ seed, msPerLevel: mode === 'versus' ? MS_PER_LEVEL_VERSUS : 0, onEvent });
   buildRivals();
   renderStatus();
@@ -330,6 +348,21 @@ function startBlast(seed, late) {
   if (blast.game().over) { blast.halt(); blastOver(); } else sendBlast();
 }
 
+function startSnake(late) {
+  game = null;
+  const me = mode === 'versus' ? room.id : 'yo';
+  snake.start({ me, solo: mode === 'solo', onTurn: (d) => room?.send({ t: 'turn', d, round }), onOver: snakeOver });
+  buildRivals();
+  renderStatus();
+  show('snake');
+  if (late) snake.go(); else countdown();
+}
+
+function snakeOver(eaten) {
+  // Un momento para que se vea el choque
+  countTimer = setTimeout(() => soloEnd(eaten, ''), 800);
+}
+
 let blastSeed = 0;
 function sendBlast() {
   if (mode !== 'versus') return;
@@ -353,7 +386,7 @@ function blastOver(why) {
 function countdown() {
   clearTimeout(countTimer);
   running = false;
-  const c = $(kind === 'blast' ? 'bCount' : 'count');
+  const c = $({ blast: 'bCount', serpiente: 'sCount' }[kind] || 'count');
   c.className = '';
   let n = 3;
   const step = () => {
@@ -364,7 +397,7 @@ function countdown() {
     } else {
       c.textContent = '';
       play('go');
-      if (kind === 'blast') blast.go(); else running = true;
+      if (kind === 'blast') blast.go(); else if (kind === 'serpiente') snake.go(); else running = true;
     }
   };
   step();
@@ -375,19 +408,21 @@ function stopGame() {
   running = false;
   game = null;
   blast.stop();
+  snake.stop();
   delete $('panel').dataset.end;
 }
 
-function setStatus(t) { $('status').textContent = $('bStatus').textContent = t; }
+function setStatus(t) { for (const id of ['status', 'bStatus', 'sStatus']) setText(id, t); }
 
 function renderStatus() {
-  if (mode === 'solo') return setStatus(kind !== 'blast' ? 'Clásico' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
+  if (mode === 'solo') return setStatus(kind === 'serpiente' ? 'Serpiente' : kind !== 'blast' ? 'Clásico' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
   const rivals = players.filter((p) => p.id !== room.id);
   const me = players.find((p) => p.id === room.id);
   setStatus(rivals.length === 1 && me ? `Tú ${me.wins} – ${rivals[0].wins} ${rivals[0].name}` : 'Todos contra todos');
 }
 
 function buildRivals() {
+  if (kind === 'serpiente') return snake.setPlayers(mode === 'versus' ? players : []);
   const rivals = mode === 'versus' ? players.filter((p) => p.id !== room.id) : [];
   const next = {};
   for (const p of rivals) {
@@ -459,7 +494,7 @@ function soloEnd(score, detail) {
   const record = score > +load(recordKey());
   if (record) save(recordKey(), score);
   panel(record ? '¡Nuevo récord!' : 'Fin del juego',
-    [`${score.toLocaleString('es-MX')} puntos`, detail],
+    [kind === 'serpiente' ? fruits(score) : `${score.toLocaleString('es-MX')} puntos`, detail].filter(Boolean),
     [['Otra vez', () => startGame('solo'), 'main'], ['Salir', leaveSolo, 'quiet']]);
 }
 
@@ -469,7 +504,8 @@ function endVersus(winner, scores) {
   endScores = scores;
   lastWinner = winner;
   blast.halt();
-  $('bCount').textContent = '';
+  snake.halt();
+  $('bCount').textContent = $('sCount').textContent = '';
   clearTimeout(strayTimer);
   running = false;
   if (game) game.over = true;
@@ -500,15 +536,16 @@ function renderEnd() {
 }
 
 function openMenu() {
-  if ((!game && !blast.game()) || !$('panel').hidden) return;
+  if ((!game && !blast.game() && !snake.active()) || !$('panel').hidden) return;
   releaseAll();
   if (mode === 'solo' && kind === 'blast') {
     blast.pause(true);
     panel('Pausa', [], [['Seguir', () => { closePanel(); blast.pause(false); }, 'main'], ['Empezar de nuevo', () => startGame('solo')], ['Salir', leaveSolo, 'quiet']]);
   } else if (mode === 'solo') {
-    if (game.over) return;
+    if (kind === 'serpiente' ? snake.over() : game.over) return;
     clearTimeout(countTimer);
-    $('count').textContent = '';
+    snake.pause();
+    $('count').textContent = $('sCount').textContent = '';
     paused = true;
     running = false;
     panel('Pausa', [], [['Seguir', () => { closePanel(); paused = false; countdown(); }, 'main'], ['Salir', leaveSolo, 'quiet']]);
@@ -637,6 +674,7 @@ function frame(now) {
     }
     return;
   }
+  if (screen === 'snake') return snake.frame(now);
   if (screen !== 'game' || !game) return;
   if (running && !game.over) {
     game.update(dt);
@@ -766,11 +804,13 @@ well.addEventListener('pointercancel', endDrag);
 // Safari de iPhone: evita la lupa, el zoom por doble toque y el rebote
 $('game').addEventListener('touchstart', (e) => { if (!e.target.closest('.mini')) e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
-document.addEventListener('contextmenu', (e) => { if (screen === 'game' || screen === 'blast') e.preventDefault(); });
+document.addEventListener('contextmenu', (e) => { if (ingameScreen()) e.preventDefault(); });
 
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft', ArrowUp: 'cw', KeyX: 'cw', KeyZ: 'ccw', Space: 'drop', KeyC: 'hold', ShiftLeft: 'hold' };
+const TURNS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'up', KeyA: 'left', KeyD: 'right', KeyS: 'down', KeyW: 'up' };
 addEventListener('keydown', (e) => {
-  if (screen === 'blast' && e.code === 'Escape' && $('panel').hidden) return openMenu();
+  if (screen === 'snake' && $('panel').hidden && TURNS[e.code]) { e.preventDefault(); if (!e.repeat) snake.turn(TURNS[e.code]); return; }
+  if ((screen === 'blast' || screen === 'snake') && e.code === 'Escape' && $('panel').hidden) return openMenu();
   if (screen !== 'game' || !$('panel').hidden) return;
   if (e.code === 'Escape' || e.code === 'KeyP') return openMenu();
   const k = KEYS[e.code];
@@ -782,13 +822,13 @@ addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k && screen === '
 
 function renderSound() {
   const icon = `<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${soundOn() ? '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>' : '<path d="m16 9.5 5 5M21 9.5l-5 5"/>'}</svg>`;
-  for (const id of ['sound', 'bSound']) {
+  for (const id of ['sound', 'bSound', 'sSound']) {
     $(id).innerHTML = icon;
     $(id).setAttribute('aria-label', soundOn() ? 'Quitar sonido' : 'Poner sonido');
   }
 }
-$('sound').onclick = $('bSound').onclick = () => { toggleSound(); unlock(); renderSound(); };
-$('menu').onclick = $('bMenu').onclick = openMenu;
+$('sound').onclick = $('bSound').onclick = $('sSound').onclick = () => { toggleSound(); unlock(); renderSound(); };
+$('menu').onclick = $('bMenu').onclick = $('sMenu').onclick = openMenu;
 $('create').onclick = () => { unlock(); createRoom(); };
 $('solo').onclick = () => { unlock(); myName(); startGame('solo'); };
 $('start').onclick = () => { unlock(); room.start(); };
@@ -802,10 +842,10 @@ $('joinForm').onsubmit = (e) => {
   joinRoom(code);
 };
 
-addEventListener('resize', () => { if (screen === 'home') renderHome(); layout(); blast.layout(); });
+addEventListener('resize', () => { if (screen === 'home') renderHome(); layout(); blast.layout(); snake.layout(); });
 new ResizeObserver(() => layout()).observe($('well'));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { releaseAll(); if ((screen === 'game' || screen === 'blast') && mode === 'solo') openMenu(); } else { keepAwake(); unlock(); }
+  if (document.hidden) { releaseAll(); if (ingameScreen() && mode === 'solo') openMenu(); } else { keepAwake(); unlock(); }
 });
 // Sin despedida: si solo recargó o el navegador descartó la página, conserva su lugar
 addEventListener('pagehide', (e) => { if (!e.persisted) room?.close(); });

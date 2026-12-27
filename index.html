@@ -13,7 +13,7 @@
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '18';
+window.VERSION = '19';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,7 +24,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
@@ -34,7 +34,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" spellcheck="false">
   </label>
   <div class="kinds" role="group" aria-label="Juego">
-    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button>
+    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button><button data-kind="serpiente">Serpiente</button>
   </div>
   <div id="homeRules" class="kinds small two" role="group" aria-label="Modalidad de Blast">
     <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button>
@@ -62,7 +62,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <div id="qr"></div>
   </div>
   <div id="lobbyKinds" class="kinds" role="group" aria-label="Juego">
-    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button>
+    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button><button data-kind="serpiente">Serpiente</button>
   </div>
   <div id="lobbyRules" class="kinds small" role="group" aria-label="Cómo se gana">
     <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button><button data-rule="mixto">Combinado</button>
@@ -129,6 +129,25 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <div class="slot"><canvas></canvas></div><div class="slot"><canvas></canvas></div><div class="slot"><canvas></canvas></div>
   </section>
 </main>
+<main id="snake" hidden>
+  <header>
+    <button id="sMenu" class="mini" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <p id="sStatus" role="status"></p>
+    <button id="sSound" class="mini" aria-label="Sonido"></button>
+  </header>
+  <section id="sPlayers"></section>
+  <section id="sWell">
+    <canvas id="sBoard"></canvas>
+    <p id="sToast" aria-live="polite"></p>
+    <p id="sCount"></p>
+  </section>
+  <div id="sPad" class="pad">
+    <button data-d="left" aria-label="Izquierda"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+    <button data-d="up" aria-label="Arriba"><svg viewBox="0 0 24 24"><path d="M5.5 15 12 8.5l6.5 6.5"/></svg></button>
+    <button data-d="down" aria-label="Abajo"><svg viewBox="0 0 24 24"><path d="M5.5 9 12 15.5 18.5 9"/></svg></button>
+    <button data-d="right" aria-label="Derecha"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+  </div>
+</main>
 <canvas id="bDrag" hidden></canvas>
 
 <div id="panel" hidden><div role="dialog" aria-modal="true" aria-labelledby="pTitle">
@@ -139,6 +158,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=18"></script>
+<script type="module" src="js/app.js?v=19"></script>
 </body>
 </html>
