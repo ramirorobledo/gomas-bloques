@@ -1,6 +1,6 @@
 # Gomas
 
-Juegos para celular y tableta, solo o contra amigos: hasta 4 en Clásico, 10 en Blast y 6 en Serpiente.
+Juegos para celular y tableta, solo o contra amigos: hasta 4 en Tetris, 10 en Bloques y 6 en Serpiente.
 
 **Jugar:** https://ramirorobledo.github.io/gomas-bloques/
 
@@ -10,8 +10,8 @@ Juegos para celular y tableta, solo o contra amigos: hasta 4 en Clásico, 10 en 
 
 Hay tres juegos, y quien crea la sala elige cuál:
 
-- **Clásico:** las piezas caen. Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
-- **Blast:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de tres formas: *más puntos*, jugando hasta que ya no quepan piezas, *más aguante*, donde sale quien ya no puede poner piezas o tarda más de 10 segundos, y gana el último que quede, o *combinado*, sin reloj, donde gana el último si ya rebasó a todos en puntos.
+- **Tetris:** las piezas caen. Cada línea que limpias le sube una línea gris a un rival. Gana quien queda al final.
+- **Bloques:** arrastras piezas a un tablero de 8×8 y limpias filas o columnas. A todos les tocan las mismas piezas. Se gana de tres formas: *más puntos*, jugando hasta que ya no quepan piezas, *más aguante*, donde sale quien ya no puede poner piezas o tarda más de 10 segundos, y gana el último que quede, o *combinado*, sin reloj, donde gana el último si ya rebasó a todos en puntos.
 - **Serpiente:** todos en la misma arena. Comes, creces y sale quien choca con la orilla o con una serpiente. Gana la última que quede. Se dirige deslizando el dedo o con las flechas.
 
 ## Cómo está hecho
@@ -19,7 +19,7 @@ Hay tres juegos, y quien crea la sala elige cuál:
 Página estática, sin instalación ni compilación. Los celulares se conectan directo entre sí (WebRTC); el servicio gratuito de PeerJS solo los presenta. Si una red no permite la conexión directa, los mensajes (apodos y tableros) pasan, cifrados con una clave que sale del código de la sala, por servicios públicos y gratuitos de MQTT; no es un canal para información privada.
 
 - `js/engine.js`: reglas del juego
-- `js/blast-engine.js`, `js/blast.js`: reglas y pantalla de Blast
+- `js/blast-engine.js`, `js/blast.js`: reglas y pantalla de Bloques (en el código, `blast`; Tetris es `clasico`)
 - `js/snake-engine.js`, `js/snake.js`: reglas y pantalla de Serpiente
 - `js/net.js`, `js/relay.js`: salas, conexión directa y respaldo
 - `js/app.js`: pantallas y controles

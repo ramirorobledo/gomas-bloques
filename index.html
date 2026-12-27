@@ -13,7 +13,7 @@
 <meta property="og:description" content="Te retaron a una partida. Abre la liga y entra a la sala.">
 <script>
 // Si ya hay una versión más nueva publicada, la abre sin esperar a la memoria del navegador
-window.VERSION = '21';
+window.VERSION = '22';
 fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => {
   const u = new URL(location.href);
   if (v === VERSION || u.searchParams.get('v') === v) return;
@@ -24,7 +24,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
@@ -34,9 +34,9 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" spellcheck="false">
   </label>
   <div class="kinds" role="group" aria-label="Juego">
-    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button><button data-kind="serpiente">Serpiente</button>
+    <button data-kind="clasico">Tetris</button><button data-kind="blast">Bloques</button><button data-kind="serpiente">Serpiente</button>
   </div>
-  <div id="homeRules" class="kinds small two" role="group" aria-label="Modalidad de Blast">
+  <div id="homeRules" class="kinds small two" role="group" aria-label="Modalidad de Bloques">
     <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button>
   </div>
   <p id="homeNote" class="note"></p>
@@ -65,7 +65,7 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
     <div id="qr"></div>
   </div>
   <div id="lobbyKinds" class="kinds" role="group" aria-label="Juego">
-    <button data-kind="clasico">Clásico</button><button data-kind="blast">Blast</button><button data-kind="serpiente">Serpiente</button>
+    <button data-kind="clasico">Tetris</button><button data-kind="blast">Bloques</button><button data-kind="serpiente">Serpiente</button>
   </div>
   <div id="lobbyRules" class="kinds small" role="group" aria-label="Cómo se gana">
     <button data-rule="puntos">Más puntos</button><button data-rule="aguante">Más aguante</button><button data-rule="mixto">Combinado</button>
@@ -161,6 +161,6 @@ fetch('version.json?' + Date.now(), { cache: 'no-store' }).then((r) => r.json())
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/app.js?v=21"></script>
+<script type="module" src="js/app.js?v=22"></script>
 </body>
 </html>

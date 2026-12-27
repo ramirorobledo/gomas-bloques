@@ -1,9 +1,9 @@
-import { Game, HIDDEN, W } from './engine.js?v=21';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=21';
-import * as draw from './draw.js?v=21';
-import * as blast from './blast.js?v=21';
-import * as snake from './snake.js?v=21';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=21';
+import { Game, HIDDEN, W } from './engine.js?v=22';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=22';
+import * as draw from './draw.js?v=22';
+import * as blast from './blast.js?v=22';
+import * as snake from './snake.js?v=22';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -90,7 +90,8 @@ function panel(title, body, buttons) {
 }
 const closePanel = () => { $('panel').hidden = true; };
 
-/* ---------- Clásico o Blast ---------- */
+/* ---------- Elegir juego ---------- */
+// En el código, 'clasico' es Tetris y 'blast' es Bloques: así se quedan los récords guardados
 
 // Combinado necesita rivales: jugando solo cuenta como Más puntos
 const soloRule = () => (rule === 'aguante' ? 'aguante' : 'puntos');
@@ -415,7 +416,7 @@ function stopGame() {
 function setStatus(t) { for (const id of ['status', 'bStatus', 'sStatus']) setText(id, t); }
 
 function renderStatus() {
-  if (mode === 'solo') return setStatus(kind === 'serpiente' ? 'Serpiente' : kind !== 'blast' ? 'Clásico' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
+  if (mode === 'solo') return setStatus(kind === 'serpiente' ? 'Serpiente' : kind !== 'blast' ? 'Tetris' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
   const rivals = players.filter((p) => p.id !== room.id);
   const me = players.find((p) => p.id === room.id);
   setStatus(rivals.length === 1 && me ? `Tú ${me.wins} – ${rivals[0].wins} ${rivals[0].name}` : 'Todos contra todos');
