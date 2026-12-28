@@ -104,7 +104,7 @@ test('bajar con la pieza ya apoyada la fija de inmediato', () => {
 test('la versión coincide en todos los archivos', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const { v } = JSON.parse(read('version.json'));
-  const all = ['index.html', 'js/app.js', 'js/net.js', 'js/draw.js', 'js/blast.js', 'js/blast-engine.js'].map(read).join('\n');
+  const all = ['index.html', 'js/app.js', 'js/net.js', 'js/draw.js', 'js/blast.js', 'js/blast-engine.js', 'js/chess.js', 'js/chess-ai.js', 'js/chess-worker.js'].map(read).join('\n');
   assert.ok(all.includes(`VERSION = '${v}'`));
   assert.deepEqual([...new Set([...all.matchAll(/\?v=(\d+)/g)].map((m) => m[1]))], [v]);
 });

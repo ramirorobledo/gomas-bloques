@@ -1,9 +1,9 @@
 // Pantalla de Serpiente: mueve la serpiente propia, dibuja a las demás y lee los
 // controles. Las otras llegan por la red, a destiempo; se dibujan un paso atrás
 // para que avancen parejo aunque los avisos lleguen a tirones.
-import { Snake, Arena, COLS, ROWS, DIRS, OPPOSITE, encode, decode, soloDelay, roomDelay } from './snake-engine.js?v=23';
-import { fit, COLORS } from './draw.js?v=23';
-import { play, buzz, unlock } from './sound.js?v=23';
+import { Snake, Arena, COLS, ROWS, DIRS, OPPOSITE, encode, decode, soloDelay, roomDelay } from './snake-engine.js?v=24';
+import { fit, COLORS } from './draw.js?v=24';
+import { play, buzz, unlock } from './sound.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const board = $('sBoard');

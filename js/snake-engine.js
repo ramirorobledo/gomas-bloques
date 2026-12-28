@@ -1,7 +1,7 @@
 // Reglas de Serpiente. Cada celular mueve su propia serpiente y decide si chocó,
 // con lo que ve en su pantalla; así responde igual de rápido con buena o mala red.
 // Quien creó la sala lleva la Arena: junta las posiciones y reparte la fruta.
-import { rng } from './engine.js?v=23';
+import { rng } from './engine.js?v=24';
 
 export const COLS = 21;
 export const ROWS = 27;

@@ -1,16 +1,19 @@
 // Sala de juego. El celular que crea la sala es el anfitrión: los demás se
 // conectan directo a él y él reparte los mensajes y decide quién gana.
-import { RelayHost, RelayGuest } from './relay.js?v=23';
-import { Arena } from './snake-engine.js?v=23';
+import { RelayHost, RelayGuest } from './relay.js?v=24';
+import { Arena } from './snake-engine.js?v=24';
+import { replay } from './chess-engine.js?v=24';
 
 const PREFIX = 'gomas-bloques-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const VERSION = 9;
+const VERSION = 10;
 export const MOVE_SECONDS = 10;    // Más aguante: tiempo para poner cada pieza
-export const MAX_PLAYERS = { clasico: 4, blast: 10, serpiente: 6 };
+export const MAX_PLAYERS = { clasico: 4, blast: 10, serpiente: 6, ajedrez: 2 };
 const SNAKE_SEND_MS = 45;       // cada cuánto se reparten las posiciones, cuando mucho
 const SNAKE_SILENCE_MS = 6000;  // sin moverse = quedó fuera
 const SILENCE_MS = 20000;     // sin señales = se fue
+const CHESS_SILENCE_MS = 180000; // en Ajedrez se espera más: da tiempo de contestar un mensaje o una llamada
+const AWAY_MS = 9000;         // sin señales = se avisa que no está en la página
 const RELAY_MS = 4000;        // si lo directo no abre en esto, se intenta también el respaldo
 const TRY_MS = 9000;          // lo que se espera a que abra una conexión
 const PING_MS = 2000;
@@ -131,6 +134,7 @@ export class HostRoom extends Room {
     this.freshAt = Date.now();
     page.set('bloques.anfitrion', true);
     this.timer = setInterval(() => this.check(), PING_MS);
+    this.recover();
     this.relay = new RelayHost(code, (link) => this.accept(link));
     this.open();
   }
@@ -187,6 +191,7 @@ export class HostRoom extends Room {
           this.to(player, { ...this.startMsg, late: true, elapsed: Date.now() - this.startedAt });
           if (this.kind === 'serpiente') this.sendSnakes();
         }
+        this.sendChess();
         return;
       }
       if (!player || player.conn !== conn) return;
@@ -215,6 +220,7 @@ export class HostRoom extends Room {
     if (before && round === this.round) { back(); return false; }
     if (this.kind === 'serpiente' && before && this.arena?.isAlive(p.id)) { back(); return true; }
     if (this.kind === 'blast' && (before || this.byPoints())) { back(); return true; }
+    if (this.kind === 'ajedrez' && before) { back(); return true; }
     if (p.alive) {
       p.alive = false;
       this.out.add(p.id);
@@ -242,7 +248,9 @@ export class HostRoom extends Room {
     if (this.playing && this.kind === 'serpiente') {
       for (const p of [...this.players]) if (p.alive && now - p.movedAt > SNAKE_SILENCE_MS) this.handle(p, { t: 'ko', round: this.round });
     }
-    for (const p of this.players.slice(1)) if (now - p.seen > SILENCE_MS) this.remove(p);
+    for (const p of this.players.slice(1)) if (now - p.seen > (this.chess ? CHESS_SILENCE_MS : SILENCE_MS)) this.remove(p);
+    // Se repite por si se perdió un aviso
+    this.sendChess();
     this.broadcast({ t: 'ping' });
     // Por el respaldo se puede perder un aviso: cada tanto se repite cómo va la sala
     this.beats = (this.beats || 0) + 1;
@@ -302,12 +310,18 @@ export class HostRoom extends Room {
     this.lobby();
     this.startedAt = Date.now();
     this.startMsg = { t: 'start', kind: this.kind, rule: this.rule, round: this.round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
-    this.deliver(this.startMsg);
     this.arena = null;
     clearTimeout(this.snakeTimer);
     this.snakeTimer = 0;
     clearTimeout(this.finishTimer);
     this.finishTimer = 0;
+    this.chess = null;
+    if (this.kind === 'ajedrez') {
+      // Se turnan las blancas en cada partida
+      this.startMsg.white = this.players[this.round % 2 ? 0 : 1].id;
+      this.deal([]);
+    }
+    this.deliver(this.startMsg);
     if (this.kind !== 'serpiente') return;
     this.arena = new Arena({ seed: this.startMsg.seed, ids: this.players.map((p) => p.id) });
     this.sendSnakes();
@@ -328,6 +342,74 @@ export class HostRoom extends Room {
     else this.snakeTimer ||= setTimeout(() => this.sendSnakes(), SNAKE_SEND_MS);
   }
 
+  /* Ajedrez: aquí está la partida buena. Se reparte siempre la lista completa de
+     jugadas, así quien se perdió algo o recargó la página se pone al día solo */
+
+  deal(moves) {
+    this.chess = replay(moves);
+    this.offer = null;          // quién ofrece empate
+    this.offered = {};          // en qué jugada lo ofreció cada quien, para no insistir
+    this.keepChess();
+  }
+
+  sendChess() {
+    if (!this.playing || !this.chess) return;
+    const away = this.players.find((p) => p.id !== 'host' && Date.now() - p.seen > AWAY_MS)?.id;
+    this.deliver({ t: 'chess', round: this.round, moves: this.chess.list().join(' '), offer: this.offer, away });
+  }
+
+  // Si el navegador descarta la página del anfitrión, la partida no se pierde
+  keepChess() {
+    page.set('bloques.sala.ajedrez', this.playing && this.chess ? {
+      code: this.code, start: this.startMsg, moves: this.chess.list(), players: this.players.slice(1).map(({ id, name }) => ({ id, name })),
+    } : null);
+  }
+
+  recover() {
+    const g = page.get('bloques.sala.ajedrez');
+    if (g?.code !== this.code || g.start?.kind !== 'ajedrez' || g.players?.length !== 1) return;
+    const [{ id, name }] = g.players;
+    this.players.push({ id, name: cleanName(name), wins: this.wins[id] || 0, conn: null, seen: Date.now() });
+    this.kind = 'ajedrez';
+    this.round = g.start.round;
+    this.startMsg = g.start;
+    this.startedAt = Date.now();
+    this.playing = true;
+    for (const p of this.players) { p.alive = p.inRound = true; p.score = 0; this.entered.set(p.id, 0); }
+    this.deal(g.moves);
+  }
+
+  // El anfitrión, ya con su pantalla lista, retoma la partida recuperada
+  resume() {
+    this.lobby();
+    this.emit({ ...this.startMsg, late: true });
+    this.sendChess();
+  }
+
+  chessMove(p, m) {
+    const g = this.chess;
+    // Una repetida o atrasada no se juega: basta con recordarle cómo va
+    if (m.n !== g.played.length || p.id !== this.toMove() || !g.play(String(m.move))) return this.sendChess();
+    // Mover es decir que no al empate que ofreció el otro
+    if (this.offer !== p.id) this.offer = null;
+    this.keepChess();
+    this.sendChess();
+    const r = g.result();
+    if (!r) return;
+    const white = this.startMsg.white;
+    this.finish({ why: r.why, winner: r.winner ? this.players.find((q) => (q.id === white) === (r.winner > 0)) : null });
+  }
+
+  toMove() { return this.players.find((q) => (q.id === this.startMsg.white) === (this.chess.side > 0))?.id; }
+
+  chessDraw(p) {
+    if (this.offer && this.offer !== p.id) return this.finish({ why: 'acuerdo', winner: null });
+    if (this.offered[p.id] === this.chess.played.length) return;
+    this.offered[p.id] = this.chess.played.length;
+    this.offer = p.id;
+    this.sendChess();
+  }
+
   // Mensajes del jugador local
   send(m) { this.handle(this.players[0], m); }
 
@@ -338,6 +420,12 @@ export class HostRoom extends Room {
       if (!this.arena?.take(p.id, m)) return;
       p.movedAt = Date.now();
       this.soonSnakes();
+      return;
+    }
+    if (this.kind === 'ajedrez') {
+      if (m.t === 'move') this.chessMove(p, m);
+      else if (m.t === 'draw') this.chessDraw(p);
+      else if (m.t === 'ko') { p.alive = false; this.finish({ why: 'rindio', winner: this.players.find((q) => q !== p) }); }
       return;
     }
     if (m.t === 'state' && this.kind === 'serpiente') return;
@@ -367,11 +455,12 @@ export class HostRoom extends Room {
     }
   }
 
-  finish() {
+  // En Ajedrez llega ya decidido quién ganó y por qué
+  finish(given) {
     if (!this.playing) return;
     const alive = this.players.filter((p) => p.alive);
-    if (alive.length > 1) return;
-    let winner = alive[0];
+    if (!given && alive.length > 1) return;
+    let winner = given ? given.winner : alive[0];
     // En Clásico, en Serpiente y en Más aguante gana el último que quede.
     if (this.counts()) {
       // Gana el puntaje mayor. Si solo queda uno y ya va arriba, no hay que esperar.
@@ -382,6 +471,9 @@ export class HostRoom extends Room {
     }
     this.playing = false;
     this.arena = null;
+    const why = given?.why || (this.chess ? 'fue' : null);
+    this.chess = null;
+    this.keepChess();
     for (const p of this.players) p.alive = p.inRound = false;
     if (winner) {
       this.wins[winner.id] = ++winner.wins;
@@ -389,13 +481,14 @@ export class HostRoom extends Room {
     }
     this.lobby();
     const scores = this.counts() ? Object.fromEntries(this.players.map((p) => [p.id, p.score || 0])) : null;
-    this.deliver({ t: 'end', winner: winner?.id ?? null, scores, round: this.round });
+    this.deliver({ t: 'end', winner: winner?.id ?? null, scores, why, round: this.round });
   }
 
   leave() {
     this.broadcast({ t: 'bye' });
     page.set('bloques.anfitrion', false);
     page.set('bloques.ganadas', {});
+    page.set('bloques.sala.ajedrez', null);
     this.close();
   }
 }

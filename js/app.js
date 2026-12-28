@@ -1,9 +1,10 @@
-import { Game, HIDDEN, W } from './engine.js?v=23';
-import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=23';
-import * as draw from './draw.js?v=23';
-import * as blast from './blast.js?v=23';
-import * as snake from './snake.js?v=23';
-import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=23';
+import { Game, HIDDEN, W } from './engine.js?v=24';
+import { HostRoom, GuestRoom, cleanCode, cleanName, wasHosting, MAX_PLAYERS, MOVE_SECONDS } from './net.js?v=24';
+import * as draw from './draw.js?v=24';
+import * as blast from './blast.js?v=24';
+import * as snake from './snake.js?v=24';
+import * as chess from './chess.js?v=24';
+import { play, buzz, unlock, soundOn, toggleSound } from './sound.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -32,7 +33,12 @@ const RULES = {
 };
 const cleanRule = (r) => (Object.hasOwn(RULES, r) ? r : 'puntos');
 let rule = cleanRule(load('bloques.regla'));
+const LEVELS = { facil: 'Fácil', medio: 'Medio', dificil: 'Difícil' };
+const cleanLevel = (l) => (Object.hasOwn(LEVELS, l) ? l : 'facil');
+let level = cleanLevel(load('bloques.nivel'));
+const CHESS_RULES = 'Ajedrez para dos, sin reloj. Las blancas se turnan en cada partida.';
 let endScores = null;
+let endWhy = '';
 let lastWinner = null;
 let round = 0;
 let running = false;     // el reloj del tablero avanza
@@ -49,13 +55,13 @@ let wake = null;
 
 /* ---------- Pantallas ---------- */
 
-const ingameScreen = () => ['game', 'blast', 'snake'].includes(screen);
+const ingameScreen = () => ['game', 'blast', 'snake', 'chess'].includes(screen);
 
 function show(name) {
   screen = name;
-  for (const s of ['home', 'lobby', 'game', 'blast', 'snake']) $(s).hidden = s !== name;
+  for (const s of ['home', 'lobby', 'game', 'blast', 'snake', 'chess']) $(s).hidden = s !== name;
   if (name === 'home') renderHome();
-  if (ingameScreen()) { layout(); blast.layout(); snake.layout(); }
+  if (ingameScreen()) { layout(); blast.layout(); snake.layout(); chess.layout(); }
   keepAwake();
   scrollTo(0, 0);
 }
@@ -72,9 +78,10 @@ function renderHome() {
   renderVersion();
   renderKind();
   $('homeRules').hidden = kind !== 'blast';
+  $('homeLevels').hidden = $('local').hidden = kind !== 'ajedrez';
   $('homeNote').hidden = kind === 'clasico';
-  $('homeNote').textContent = kind === 'serpiente' ? 'Desliza el dedo para dar vuelta. Come y no choques.' : soloRule() === 'aguante' ? `Solo: tienes ${MOVE_SECONDS} segundos para poner cada pieza.` : 'Solo: juegas sin reloj, hasta que ya no quepan piezas.';
-  const best = +load(recordKey());
+  $('homeNote').textContent = kind === 'ajedrez' ? 'Solo: contra la computadora, en ese nivel.' : kind === 'serpiente' ? 'Desliza el dedo para dar vuelta. Come y no choques.' : soloRule() === 'aguante' ? `Solo: tienes ${MOVE_SECONDS} segundos para poner cada pieza.` : 'Solo: juegas sin reloj, hasta que ya no quepan piezas.';
+  const best = kind === 'ajedrez' ? 0 : +load(recordKey());
   $('best').textContent = best ? `Tu récord jugando solo: ${kind === 'serpiente' ? fruits(best) : best.toLocaleString('es-MX')}` : '';
 }
 
@@ -100,6 +107,7 @@ const recordKey = () => (kind === 'serpiente' ? 'bloques.record.serpiente' : kin
 
 function renderKind() {
   for (const b of document.querySelectorAll('.kinds button')) {
+    if (b.dataset.level) { b.setAttribute('aria-pressed', b.dataset.level === level); continue; }
     b.setAttribute('aria-pressed', b.dataset.kind ? b.dataset.kind === kind : b.dataset.rule === (room ? rule : soloRule()));
     b.disabled = !!room && (!room.isHost || (!!b.dataset.kind && players.length > MAX_PLAYERS[b.dataset.kind]));
   }
@@ -107,6 +115,7 @@ function renderKind() {
 for (const b of document.querySelectorAll('.kinds button')) {
   b.onclick = () => {
     if (b.dataset.kind) save('bloques.juego', kind = b.dataset.kind);
+    else if (b.dataset.level) save('bloques.nivel', level = b.dataset.level);
     else save('bloques.regla', rule = b.dataset.rule);
     if (room) room.setKind(kind, rule);
     else renderHome();
@@ -136,13 +145,16 @@ function invitation() {
 
 function createRoom() {
   room = new HostRoom(myName(), onNet);
-  room.kind = kind;
-  room.rule = rule;
+  if (!room.playing) {
+    room.kind = kind;
+    room.rule = rule;
+  }
   enterLobby('Preparando la sala…');
   const q = window.qrcode(0, 'M');
   q.addData(invitation());
   q.make();
   $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  if (room.playing) room.resume();
 }
 
 function joinRoom(code) {
@@ -167,7 +179,7 @@ function renderLobby() {
   $('lobbyKinds').hidden = !players.length;
   $('lobbyRules').hidden = !players.length || kind !== 'blast';
   $('ruleNote').hidden = !players.length || kind === 'clasico';
-  $('ruleNote').textContent = kind === 'serpiente' ? SNAKE_RULES : RULES[rule];
+  $('ruleNote').textContent = kind === 'ajedrez' ? CHESS_RULES : kind === 'serpiente' ? SNAKE_RULES : RULES[rule];
   const others = players.length - 1;
   $('players').replaceChildren(...players.map((p) => {
     const li = el('li');
@@ -178,8 +190,9 @@ function renderLobby() {
   $('start').disabled = others < 1;
   $('lobbyMsg').textContent = room.note
     || (room.isHost
-      ? others < 1 ? 'Deja esta pantalla abierta mientras entran.' : `Ya pueden empezar. Caben hasta ${MAX_PLAYERS[kind]}.`
-      : room.playing ? 'Hay una partida en curso. Entras en la siguiente.' : `Ya estás dentro. ${players[0]?.name || 'El anfitrión'} inicia la partida.${room.relayed ? ' (Conexión de respaldo.)' : ''}`);
+      ? others < 1 ? 'Deja esta pantalla abierta mientras entran.' : kind === 'ajedrez' ? 'Ya pueden empezar.' : `Ya pueden empezar. Caben hasta ${MAX_PLAYERS[kind]}.`
+      : room.playing ? 'Hay una partida en curso. Entras en la siguiente.'
+        : `Ya estás dentro. ${players[0]?.name || 'El anfitrión'} inicia la partida.${room.relayed ? ' (Conexión de respaldo.)' : ''}`);
 }
 
 function leaveRoom() {
@@ -267,6 +280,7 @@ function onNet(m) {
       clearTimeout(strayTimer);
       round = room.round = m.round;
       setGame(m);
+      chessWhite = m.white;
       startGame('versus', m.seed, m.late, m.elapsed);
       break;
     case 'state':
@@ -274,6 +288,9 @@ function onNet(m) {
       break;
     case 'snake':
       if (m.round === round && screen === 'snake' && mode === 'versus') { snake.apply(m); renderStatus(); }
+      break;
+    case 'chess':
+      if (m.round === round && screen === 'chess' && mode === 'versus') chess.apply(m);
       break;
     case 'garbage':
       if (m.round !== round) break;
@@ -294,7 +311,7 @@ function onNet(m) {
       }
       break;
     case 'end':
-      if (m.round === round && ingame) endVersus(m.winner, m.scores);
+      if (m.round === round && ingame) endVersus(m.winner, m.scores, m.why);
       break;
     case 'closed': {
       if (m.newer) { room = null; return update(true); }
@@ -323,6 +340,7 @@ function startGame(how, seed, late, elapsed) {
   endScores = null;
   if (kind === 'blast') return startBlast(seed, late);
   if (kind === 'serpiente') return startSnake(late, elapsed);
+  if (kind === 'ajedrez') return startChess();
   game = new Game({ seed, msPerLevel: mode === 'versus' ? MS_PER_LEVEL_VERSUS : 0, onEvent });
   buildRivals();
   renderStatus();
@@ -360,6 +378,84 @@ function startSnake(late, elapsed) {
   show('snake');
   if (late) snake.go(); else countdown();
 }
+
+/* Ajedrez: en sala, contra la computadora o dos en este mismo aparato */
+
+let chessWhite = null;
+let chessLocal = false;
+const CHESS_WHY = {
+  mate: 'Jaque mate.',
+  ahogado: 'Rey ahogado: no está en jaque, pero ya no puede moverse nada.',
+  material: 'Ya no quedan piezas para dar mate.',
+  repeticion: 'La misma posición se repitió tres veces.',
+  cincuenta: 'Van 50 jugadas sin comer ni mover peones.',
+  acuerdo: 'Los dos aceptaron el empate.',
+};
+const chessKey = () => (chessLocal ? 'bloques.ajedrez.dos' : 'bloques.ajedrez.solo');
+const facing = () => load('bloques.ajedrez.frente') === 'si';
+let chessMe = 1, chessLevel = level;
+
+function startChess(saved) {
+  game = null;
+  if (mode === 'versus') {
+    chess.start({ me: chessWhite === room.id ? 1 : -1, id: room.id, online: true, onMove: (n, move) => room?.send({ t: 'move', n, move, round }) });
+  } else {
+    if (saved) { chessMe = saved.me; chessLevel = cleanLevel(saved.level); }
+    chess.start({ me: chessLocal ? 0 : chessMe, level: chessLevel, facing: facing(), moves: saved?.moves, onSave: saveChess, onOver: chessOver });
+  }
+  buildRivals();
+  renderStatus();
+  show('chess');
+}
+
+function saveChess() {
+  const moves = chess.moves();
+  save(chessKey(), moves.length ? JSON.stringify({ me: chessMe, level: chessLevel, moves }) : '');
+}
+
+// Partida nueva sin sala; si quedó una a medias, primero se pregunta
+function openChess(local) {
+  mode = 'solo';
+  chessLocal = local;
+  let saved = null;
+  try { saved = JSON.parse(load(chessKey())); } catch { /* nada */ }
+  const fresh = () => {
+    chessLevel = level;
+    chessMe = load('bloques.ajedrez.color') === 'negras' ? -1 : 1;
+    save(chessKey(), '');
+    startGame('solo');
+  };
+  if (!Array.isArray(saved?.moves) || !saved.moves.length) return fresh();
+  panel('Tienes una partida a medias', local ? [] : [`Nivel ${LEVELS[cleanLevel(saved.level)].toLowerCase()}, con ${saved.me < 0 ? 'negras' : 'blancas'}.`],
+    [['Seguir', () => { closePanel(); startChess(saved); }, 'main'], ['Empezar otra', fresh], ['Cancelar', closePanel, 'quiet']]);
+}
+
+function chessOver(r) {
+  save(chessKey(), '');
+  if (!chessLocal) save('bloques.ajedrez.color', chessMe > 0 ? 'negras' : 'blancas');
+  const mine = r.winner === chessMe;
+  play(chessLocal ? (r.winner ? 'win' : 'ko') : mine ? 'win' : 'ko');
+  const title = !r.winner ? 'Empate' : chessLocal ? `Ganan las ${r.winner > 0 ? 'blancas' : 'negras'}` : mine ? '¡Ganaste!' : 'Ganó la computadora';
+  // Un momento para que se vea la última jugada
+  countTimer = setTimeout(() => panel(title, [CHESS_WHY[r.why]],
+    [['Otra vez', () => openChess(chessLocal), 'main'], ['Ver el tablero', seeBoard], ['Salir', leaveSolo, 'quiet']]), 1300);
+}
+
+function seeBoard() { closePanel(); chess.showAgain(); }
+
+function chessMenu() {
+  if (mode === 'versus') return false;
+  const buttons = [['Seguir', closePanel, 'main']];
+  if (chessLocal) buttons.push([facing() ? 'Poner piezas lado a lado' : 'Poner piezas frente a frente', () => { save('bloques.ajedrez.frente', facing() ? 'no' : 'si'); chess.setFacing(facing()); closePanel(); }]);
+  buttons.push(['Empezar de nuevo', () => { save(chessKey(), ''); openChess(chessLocal); }], ['Salir', leaveSolo, 'quiet']);
+  panel('Ajedrez', [chess.over() ? '' : 'Si sales, la partida se guarda.'].filter(Boolean), buttons);
+  return true;
+}
+
+$('cUndo').onclick = () => { clearTimeout(countTimer); chess.undo(); };
+$('cDraw').onclick = () => room?.send({ t: 'draw', round });
+$('cResign').onclick = () => panel('¿Te rindes?', ['Gana tu rival.'], [['Seguir jugando', closePanel, 'main'], ['Rendirme', () => { closePanel(); room?.send({ t: 'ko', round }); }, 'quiet']]);
+$('cAgain').onclick = () => { if (mode === 'versus') renderEnd(); else openChess(chessLocal); };
 
 function snakeOver(eaten) {
   if (mode === 'versus') {
@@ -419,12 +515,14 @@ function stopGame() {
   game = null;
   blast.stop();
   snake.stop();
+  chess.stop();
   delete $('panel').dataset.end;
 }
 
-function setStatus(t) { for (const id of ['status', 'bStatus', 'sStatus']) setText(id, t); }
+function setStatus(t) { if (kind === 'ajedrez') return chess.setNote(t); for (const id of ['status', 'bStatus', 'sStatus']) setText(id, t); }
 
 function renderStatus() {
+  if (kind === 'ajedrez') return chess.setNote('');
   if (mode === 'solo') return setStatus(kind === 'serpiente' ? 'Serpiente' : kind !== 'blast' ? 'Tetris' : soloRule() === 'aguante' ? 'Más aguante' : 'Más puntos');
   const rivals = players.filter((p) => p.id !== room.id);
   const me = players.find((p) => p.id === room.id);
@@ -432,6 +530,7 @@ function renderStatus() {
 }
 
 function buildRivals() {
+  if (kind === 'ajedrez') return chess.setPlayers(mode === 'versus' ? players : []);
   if (kind === 'serpiente') return snake.setPlayers(mode === 'versus' ? players : []);
   const rivals = mode === 'versus' ? players.filter((p) => p.id !== room.id) : [];
   const next = {};
@@ -510,9 +609,10 @@ function soloEnd(score, detail) {
 
 function leaveSolo() { stopGame(); closePanel(); show('home'); }
 
-function endVersus(winner, scores) {
+function endVersus(winner, scores, why) {
   endScores = scores;
   lastWinner = winner;
+  chess.halt();
   blast.halt();
   snake.halt();
   $('bCount').textContent = $('sCount').textContent = '';
@@ -526,9 +626,12 @@ function endVersus(winner, scores) {
   const mine = winner === room.id;
   play(mine ? 'win' : 'ko');
   $('panel').dataset.end = mine ? '¡Ganaste!' : p ? `Ganó ${p.name}` : 'Empate';
-  // En Serpiente, un momento para que se vea el último choque
+  const loser = players.find((q) => q.id !== winner);
+  endWhy = why === 'rindio' ? (mine ? `${loser?.name || 'Tu rival'} se rindió.` : 'Te rendiste.') : why === 'fue' ? 'Tu rival se salió.' : Object.hasOwn(CHESS_WHY, why || '') ? CHESS_WHY[why] : '';
+  // En Serpiente y Ajedrez, un momento para que se vea lo último que pasó
   clearTimeout(countTimer);
-  if (kind === 'serpiente') countTimer = setTimeout(renderEnd, 600); else renderEnd();
+  if (kind === 'serpiente') countTimer = setTimeout(renderEnd, 600);
+  else if (kind === 'ajedrez') { closePanel(); countTimer = setTimeout(renderEnd, 1300); } else renderEnd();
 }
 
 function renderEnd() {
@@ -544,12 +647,13 @@ function renderEnd() {
   const again = room.isHost
     ? [enough ? 'Revancha' : 'Ya no hay rivales', enough ? () => room.start() : null, 'main']
     : [`Esperando a ${players[0]?.name || 'quien creó la sala'}`, null];
-  panel($('panel').dataset.end, [ul], [again, ['Volver a la sala', () => { stopGame(); closePanel(); show('lobby'); }, 'quiet']]);
+  panel($('panel').dataset.end, [endWhy, ul].filter(Boolean), [again, ...(kind === 'ajedrez' ? [['Ver el tablero', seeBoard]] : []), ['Volver a la sala', () => { stopGame(); closePanel(); show('lobby'); }, 'quiet']]);
 }
 
 function openMenu() {
-  if ((!game && !blast.game() && !snake.active()) || !$('panel').hidden) return;
+  if ((!game && !blast.game() && !snake.active() && !chess.active()) || !$('panel').hidden) return;
   releaseAll();
+  if (kind === 'ajedrez' && chessMenu()) return;
   if (mode === 'solo' && kind === 'blast') {
     blast.pause(true);
     panel('Pausa', [], [['Seguir', () => { closePanel(); blast.pause(false); }, 'main'], ['Empezar de nuevo', () => startGame('solo')], ['Salir', leaveSolo, 'quiet']]);
@@ -821,8 +925,9 @@ document.addEventListener('contextmenu', (e) => { if (ingameScreen()) e.preventD
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft', ArrowUp: 'cw', KeyX: 'cw', KeyZ: 'ccw', Space: 'drop', KeyC: 'hold', ShiftLeft: 'hold' };
 const TURNS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'up', KeyA: 'left', KeyD: 'right', KeyS: 'down', KeyW: 'up' };
 addEventListener('keydown', (e) => {
+  if (screen === 'chess' && $('panel').hidden && chess.key(e)) return e.preventDefault();
   if (screen === 'snake' && $('panel').hidden && TURNS[e.code]) { e.preventDefault(); if (!e.repeat) snake.turn(TURNS[e.code]); return; }
-  if ((screen === 'blast' || screen === 'snake') && e.code === 'Escape' && $('panel').hidden) return openMenu();
+  if (['blast', 'snake', 'chess'].includes(screen) && e.code === 'Escape' && $('panel').hidden) return openMenu();
   if (screen !== 'game' || !$('panel').hidden) return;
   if (e.code === 'Escape' || e.code === 'KeyP') return openMenu();
   const k = KEYS[e.code];
@@ -834,17 +939,18 @@ addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k && screen === '
 
 function renderSound() {
   const icon = `<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${soundOn() ? '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>' : '<path d="m16 9.5 5 5M21 9.5l-5 5"/>'}</svg>`;
-  for (const id of ['sound', 'bSound', 'sSound']) {
+  for (const id of ['sound', 'bSound', 'sSound', 'cSound']) {
     $(id).innerHTML = icon;
     $(id).setAttribute('aria-label', soundOn() ? 'Quitar sonido' : 'Poner sonido');
   }
 }
-$('sound').onclick = $('bSound').onclick = $('sSound').onclick = () => { toggleSound(); unlock(); renderSound(); };
-$('menu').onclick = $('bMenu').onclick = $('sMenu').onclick = openMenu;
+$('sound').onclick = $('bSound').onclick = $('sSound').onclick = $('cSound').onclick = () => { toggleSound(); unlock(); renderSound(); };
+$('menu').onclick = $('bMenu').onclick = $('sMenu').onclick = $('cMenu').onclick = openMenu;
 $('create').onclick = () => { unlock(); createRoom(); };
 // Crea la sala y abre de una vez el menú para mandar la liga
 $('inviteHome').onclick = () => { unlock(); createRoom(); $('share').onclick(); };
-$('solo').onclick = () => { unlock(); myName(); startGame('solo'); };
+$('solo').onclick = () => { unlock(); myName(); if (kind === 'ajedrez') openChess(false); else startGame('solo'); };
+$('local').onclick = () => { unlock(); openChess(true); };
 $('start').onclick = () => { unlock(); room.start(); };
 $('leave').onclick = leaveRoom;
 $('joinForm').onsubmit = (e) => {
@@ -856,10 +962,10 @@ $('joinForm').onsubmit = (e) => {
   joinRoom(code);
 };
 
-addEventListener('resize', () => { if (screen === 'home') renderHome(); layout(); blast.layout(); snake.layout(); });
+addEventListener('resize', () => { if (screen === 'home') renderHome(); layout(); blast.layout(); snake.layout(); chess.layout(); });
 new ResizeObserver(() => layout()).observe($('well'));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { releaseAll(); if (ingameScreen() && mode === 'solo') openMenu(); } else { keepAwake(); unlock(); }
+  if (document.hidden) { releaseAll(); if (ingameScreen() && mode === 'solo' && screen !== 'chess') openMenu(); } else { keepAwake(); unlock(); }
 });
 // Sin despedida: si solo recargó o el navegador descartó la página, conserva su lugar
 addEventListener('pagehide', (e) => { if (!e.persisted) room?.close(); });
